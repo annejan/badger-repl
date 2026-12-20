@@ -409,7 +409,7 @@ static int           next_song = -1;  // -1: as it was
 static float         next_bpm  = TEMPO;
 static int           next_swing = SWING, next_filter = -1;
 static atomic_bool   asked;
-static volatile bool hush;
+static atomic_bool   hush;
 
 static bool          running;
 static int           level, bar, step, song_bar;  // the next step to come

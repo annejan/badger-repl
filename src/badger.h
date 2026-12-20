@@ -16,6 +16,9 @@ bool badger_where(int* x, int* y);                   // his middle, in the world
 // in the world, as he is drawn now. dir: where he looks, -1 or 1. False: no badger, or
 // he is upside down
 bool badger_head(int* x, int* y, int* dir);
+// The picture of his television, as it is on our screen now: its middle and how big.
+// False: he does not sit next to it, or it is not on the screen
+bool badger_screen(float* x, float* y, float* w, float* h);
 bool badger_resting(void);                           // he stands still, sits or sleeps
 
 bool badger_cosy(void);                              // he sits with his television, and all of it is there

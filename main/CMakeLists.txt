@@ -38,5 +38,5 @@ idf_component_register(
 		"${embed}/port"
 		"../micropython"
 )
-set_source_files_properties(${root}/src/grains.c PROPERTIES COMPILE_OPTIONS "-O3")
+set_source_files_properties(${root}/src/grains.c ${root}/src/space.c PROPERTIES COMPILE_OPTIONS "-O3")
 set_source_files_properties(${mp} PROPERTIES COMPILE_OPTIONS "-w")

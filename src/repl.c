@@ -18,6 +18,7 @@
 #include "shared/runtime/gchelper.h"
 #include "snake.h"
 #include "sound.h"
+#include "space.h"
 #include "term.h"
 
 #define HEAP  (512 * 1024)
@@ -27,7 +28,7 @@ static char        source[2048];  // the lines of one statement: Python's while 
 static atomic_bool waiting, busy, reset;
 
 static bool eaten[32];
-static const char* const words[] = {"fill", "blob", "gravity", "years", "look", "Badger", "dig", "left", "right", "stop", "jump", "say", "hat", "hotel", "let_go", "play", "tempo", "song", "swing", "filter"};
+static const char* const words[] = {"fill", "blob", "gravity", "years", "look", "Badger", "dig", "left", "right", "stop", "jump", "say", "hat", "hotel", "let_go", "dimensions", "play", "tempo", "song", "swing", "filter"};
 #define WORDS ((int)(sizeof(words) / sizeof(words[0])))
 void repl_break(const char* word) {
     for (int i = 0; i < WORDS; i++)
@@ -137,6 +138,7 @@ static void one_python(char* heap, void* top) {
     repl_heal();
     grains_clear();  // again: the last line may have waited for the lock
     demo_look(0);
+    space_reset();
     snake_reset();
     badger_reset();
     sound_reset();

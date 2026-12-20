@@ -223,6 +223,13 @@ void grains_gravity(int g) {
 int grains_gravity_now(void) {
     return gravity;
 }
+const uint8_t* grains_row(int y) {
+    return world[y];
+}
+const uint16_t* grains_look(int y) {
+    if (y >= GROUND + 9) look_move(table[y]);  // its water and fire may never have been drawn
+    return look[table[y]];
+}
 int grains_at(int x, int y) {
     return x < 0 || y < 0 || x >= WORLD_W || y >= WORLD_H ? G_STONE : KIND(world[y][x]);
 }

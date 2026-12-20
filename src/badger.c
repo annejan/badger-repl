@@ -1458,6 +1458,15 @@ bool badger_head(int* x, int* y, int* dir) {
     *x = X + dx + waved(up) + how.x, *y = now.foot - d * up + d * tilted(dx, up), *dir = turned < 0 ? -1 : 1;
     return true;
 }
+bool badger_screen(float* x, float* y, float* w, float* h) {
+    if (!here || s < 0 || rolled < 200 || act != IDLE || mood != SIT || shown < 30) return false;
+    aim();
+    const float wide = (float)now.flip / 256, high = (float)now.tall / 256;  // the same places as in sitting()
+    *x = (float)(X + how.x) + 0.5f + ((float)(MID - 8 - 13 + 2) + 4.5f - MID) * wide;
+    *y = (float)(now.foot - demo_camera()) + 0.5f - (10 - 3.f) * high;
+    *w = 10 * (wide < 0 ? -wide : wide), *h = 7 * (high < 0 ? -high : high);  // on his head, it is too
+    return *w > 5 && *h > 3.5f && *x > 8 && *y > 6 && *x < SCREEN_W - 8 && *y < SCREEN_H - 6;
+}
 static void draw_him(uint16_t* screen, int camera) {
     aim();
     const int flip = now.flip, tall = now.tall, foot = now.foot - camera;

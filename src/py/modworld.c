@@ -9,6 +9,7 @@
 #include "py/obj.h"
 #include "py/runtime.h"
 #include "repl.h"
+#include "space.h"
 
 // The lock is not fair: a loop that takes it again and again would stop the picture
 static void let_go(void) {
@@ -105,6 +106,18 @@ static mp_obj_t world_let_go(void) {  // all neon falls down
 }
 static MP_DEFINE_CONST_FUN_OBJ_0(world_let_go_obj, world_let_go);
 
+static mp_obj_t world_dimensions(size_t n, const mp_obj_t* a) {  // dimensions([n]): how many there are; 3: into the television, 2: back
+    repl_guard("dimensions");
+    const int want = n > 0 ? number(a[0]) : 0;
+    if (n > 0 && want != 2 && want != 3) mp_raise_ValueError(MP_ERROR_TEXT("2 or 3"));
+    plat_lock();
+    if (n > 0) space_go(want == 3);
+    const int are = space_dimensions();
+    let_go();
+    return n > 0 ? mp_const_none : MP_OBJ_NEW_SMALL_INT(are);
+}
+static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(world_dimensions_obj, 0, 1, world_dimensions);
+
 static const mp_rom_map_elem_t world_globals_table[] = {
     {MP_ROM_QSTR(MP_QSTR___name__), MP_ROM_QSTR(MP_QSTR_world)},
     {MP_ROM_QSTR(MP_QSTR_fill), MP_ROM_PTR(&world_fill_obj)},
@@ -114,6 +127,7 @@ static const mp_rom_map_elem_t world_globals_table[] = {
     {MP_ROM_QSTR(MP_QSTR_years), MP_ROM_PTR(&world_years_obj)},
     {MP_ROM_QSTR(MP_QSTR_hotel), MP_ROM_PTR(&world_hotel_obj)},
     {MP_ROM_QSTR(MP_QSTR_let_go), MP_ROM_PTR(&world_let_go_obj)},
+    {MP_ROM_QSTR(MP_QSTR_dimensions), MP_ROM_PTR(&world_dimensions_obj)},
     {MP_ROM_QSTR(MP_QSTR_neon), MP_ROM_INT(G_NEON)},
     {MP_ROM_QSTR(MP_QSTR_W), MP_ROM_INT(WORLD_W)},
     {MP_ROM_QSTR(MP_QSTR_H), MP_ROM_INT(WORLD_H)},
