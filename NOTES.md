@@ -20,6 +20,8 @@ the human.
 - "let's do a selection of badges ... but SHA and MCH must be in the selection"
 - "also HackerHotel2027", "we can release the demo there", "gives us a nice
   deadline of Februari"
+- "I can glue a Tanmatsu, MCH, SHA and HH 2027 to a board ;-) or 3D print a
+  nice holder for the lot"
 
 ## When and where
 
@@ -81,9 +83,35 @@ public on GitHub, but ask the human before anything about it is shown.
 Five or six is enough: each must do something no other can. The human decides, and
 mostly by which ones still work and are within reach.
 
+**The four, since the human's last word on it: Tanmatsu, MCH2022, SHA2017 and
+Hacker Hotel 2027, on one board or in a printed holder.** The human has them.
+The others in the table are for later, if at all.
+
+## The holder (proposed, not yet agreed)
+
+One object, so every badge has a fixed place. That makes things simple:
+
+- The way from screen to screen is known to the millimetre. A tunnel that
+  leaves one screen goes on in the next, and the badger takes as long as the
+  gap between them asks.
+- They can be wired. A USB hub behind the board gives power to all and a line
+  to each from the Tanmatsu: no Wi-Fi in a full hotel, no pairing, no empty
+  batteries. Check first: does the Tanmatsu's USB host work with a hub, and
+  with the serial chips of the MCH2022 and the SHA2017? Can it feed them, or
+  does the hub need its own power?
+- The holder itself can be the ground: a cross-section with layers, roots and
+  real tunnels between the screens. From the top: Tanmatsu, MCH2022, SHA2017
+  at the bottom. The starfish: in the sky, or a fossil that lights up.
+- It can stand on a table at the event and hang on a wall after.
+
+Glue or print last. First a cardboard one with the real badges on it, until the
+places, the cables and the buttons that must stay free are right. The sizes:
+take them from the badges' own board files, then measure.
+
 ## Open questions for the human
 
-1. Which badges do you have here that still start? Only those can be tested.
+1. Do all four still start? What firmware is on the MCH2022 and the SHA2017,
+   and may it be replaced? Is the starfish here, or on its way?
 2. At Hacker Hotel: a table where people walk by, a show on a stage, or both?
    And does everybody's own starfish take part?
 3. Must it also be good with the Tanmatsu alone? (Proposed: yes. The other
