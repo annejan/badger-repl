@@ -1,0 +1,14 @@
+build/
+managed_components/
+sdkconfig_tanmatsu*
+dependencies.lock
+data/
+.IDF_PATH
+badgelink/
+desktop/badger
+desktop/mp.a
+desktop/obj/
+desktop/micropython_embed/
+desktop/build-embed/
+__pycache__/
+ref/
