@@ -31,6 +31,9 @@ static int bright(void) {  // 0 to 16
     const int left = (soon ? 4 * FPS : 30 * FPS) + FADE - quiet;
     return left <= 0 ? 0 : left >= FADE ? 16 : left * 16 / FADE;
 }
+int term_bright(void) {
+    return bright();
+}
 void term_wake(void) {
     // not at once: it comes back the way it went
     if (bright() < 16) quiet = (soon ? 4 * FPS : 30 * FPS) + (16 - bright()) * FADE / 16 - 4;

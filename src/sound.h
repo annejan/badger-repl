@@ -34,6 +34,12 @@ typedef struct {
 } pattern_t;
 #define HOLD 255
 
+// For who shows it: on the main thread, where the music is made
+const char*      sound_name(int track);
+const pattern_t* sound_pattern(int track, int* step, bool* mine);  // step: where it is now; mine: no song, but beat.play(). NULL: the track is empty
+float            sound_bpm(void);    // with plat_lock(): what was asked last
+int              sound_level(void);  // the same for the song, 0 to 3
+
 int         sound_track(const char* name);  // -1: there is none
 const char* sound_parse(int track, const char* text, int every, pattern_t* to);  // NULL, or the place that is wrong; then len > CELLS: too many
 

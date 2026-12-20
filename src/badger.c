@@ -19,7 +19,7 @@
 #include "term.h"
 
 enum { IDLE, WALK, CROUCH, AIR, SWIM, PLUNGE, DOWN, SIDE, UP, ROUND, SHAKE, WAKE };  // what he does; ROUND: looks round at you, still head down
-enum { STILL, SNIFF, LOOK, SCRATCH, HAPPY, TIRED, SIT, SLEEP };              // while idle
+enum { STILL, SNIFF, LOOK, SCRATCH, HAPPY, TIRED, SIT, SLEEP, DANCE };       // while idle
 enum { NOTHING, GO, DIG_DOWN, DIG_SIDE };                                    // what he was told
 
 static bool     here;
@@ -50,6 +50,7 @@ static int      sat, shown;            // frames that he sits, that the televisi
 static bool     hat_on;
 static int      hat_up;                // it comes from above, and goes there
 static int      held;                  // frames that the music is gone, or 0: he waits in mid-stroke
+static int      tempo, cheer;          // beats a minute that he dances to; frames that he still cheers
 static unsigned tick;
 static uint32_t seed = 88172645u;
 
@@ -410,7 +411,7 @@ void badger_drop(int x) {
     set_mood(LOOK, 130);
 }
 void badger_reset(void) {
-    here = hat_on = false, hat_up = 10, held = 0;
+    here = hat_on = false, hat_up = 10, held = tempo = cheer = 0;
     memset(bit, 0, sizeof(bit));
     badger_say("", 0);
 }
@@ -439,6 +440,15 @@ void badger_glance(int to, int frames) {
     if (to != 0) face = to;
     bored = 0;
     set_mood(to == 0 ? LOOK : STILL, frames);
+}
+void badger_dance(int bpm) {
+    tempo = bpm;
+}
+void badger_cheer(void) {
+    cheer = 2;
+}
+bool badger_dances(void) {
+    return badger_resting() && mood == DANCE;
 }
 void badger_bonk(int high) {
     if (here) squash = high, squash_v = 0;
@@ -866,6 +876,17 @@ static void idle_step(void) {
         start(digging ? DOWN : PLUNGE);
         return;
     }
+    if (tempo > 0 || cheer > 0) {
+        if (mood != DANCE) set_mood(DANCE, 0), squash = 190, squash_v = 0, shown = sat = 0;
+        mood_t = cheer > 0 ? 1 : 0, bored = 0;
+        if (cheer > 0) cheer--;
+        return;
+    }
+    if (mood == DANCE) {  // and he sits down again
+        if (mood_t == 0 && seats() > 0) sat = shown = 0, squash = 220, set_mood(SIT, 0);
+        else set_mood(STILL, 60);
+        return;
+    }
     bored++;
     if (mood == SLEEP) {
         if (tick % 70 == 0) fly(ZED, X + face * 14, Y - s * 18, 0, -s * 70, 110);
@@ -1290,6 +1311,70 @@ static void upright(const Part* face_part, int hy, int rub_at) {  // rub_at: whi
     }
     place_head(face_part, MID - 8, FEET - 33 + hy);
 }
+// His dance: a picture on each beat, or on each half when the music is fast. What
+// is drawn for the right is turned over for the left
+enum { HIPS, PAWS, STEP_OUT, GROOVE, HALF, BACK, SHADES, KICK, LEFT = 8 };
+static void dance_picture(int is, int up) {  // up: he is off the ground so far
+    const bool left = is >= LEFT;
+    const int  p = is % LEFT, lower = p == GROOVE ? 2 : 0, y = FEET - 35 + lower + low;
+    if (p != HALF) place_at(p == HIPS || p == KICK ? &tail_whip : &tail_lean, 4, p == HIPS ? 13 : 18 - lower, p == HIPS);
+    if (p != KICK) place_at(&dance_leg, p == STEP_OUT || p == GROOVE ? 4 : 2, 6, false);
+    else place_at(&dance_kick, 3, 10, false);
+    if (p != HALF) place_at(&dance_leg, p == STEP_OUT ? 1 : p == GROOVE ? 4 : 2, 6, true);
+    const Part *right_arm = &dance_out, *left_arm = &dance_out;
+    switch (p) {
+        case HIPS:
+            place_at(&dance_hips, -8, 19, false);
+            right_arm = &dance_akimbo, left_arm = &dance_up;
+            break;
+        case PAWS: right_arm = left_arm = &dance_up; break;
+        case BACK: right_arm = left_arm = &dance_up; break;
+        case SHADES: right_arm = &dance_shades, left_arm = &dance_akimbo; break;
+        case KICK: right_arm = &dance_up; break;
+        case HALF:
+            place_at(&tail_lean, 2, 16, true);
+            place_at(&dance_leg, 3, 6, false);
+            place_at(&dance_side, -8, 19, false);
+            place_at(&dance_out, 1, 18, false);
+            place_head(&head_happy, MID - 8, FEET - 32 + low);
+            break;
+        default: break;
+    }
+    if (p != HALF) {
+        if (p != HIPS) place_at(p == BACK ? &dance_back : &dance_body, -9, 19 - lower, false);
+        if (p == BACK) place_at(&tail_top, -5, 21, false);
+        // the shoulder of each is in its lower left corner, but akimbo
+        const bool high = p != SHADES;
+        for (int i = 0; i < 2; i++) {
+            const Part* a = i ? left_arm : right_arm;
+            if (a == &dance_shades) continue;
+            place_at(a, p == HIPS && i == 0 ? 10 : a == &dance_akimbo ? 7 : 5, (a == &dance_akimbo ? 17 : 13 + a->n) - lower, i == 1);
+        }
+        place_head(p == SHADES ? &head_cool : p == BACK ? &nape : p == GROOVE || p == HIPS ? &head_front : &head_front_happy, MID - 8 + (p == HIPS ? -1 : p == KICK ? -2 : 0), y + (p == BACK ? 1 : 0));
+        if (!high) place_at(&dance_shades, 5, 24, false);
+    }
+    how.up = up, how.wide = left ? -how.wide : how.wide;
+}
+static void dancing(void) {
+    static const uint8_t slow[16] = {HIPS, HIPS + LEFT, HIPS, HIPS + LEFT, GROOVE, STEP_OUT, GROOVE, STEP_OUT + LEFT, HIPS, HIPS + LEFT, HIPS, HIPS + LEFT, HALF, HALF, SHADES, SHADES};
+    static const uint8_t mid[16] = {HIPS, HIPS + LEFT, PAWS, PAWS, KICK, KICK + LEFT, HALF, BACK, HIPS, HIPS + LEFT, PAWS, PAWS, HALF, BACK, HALF + LEFT, SHADES};
+    static const uint8_t fast[16] = {PAWS, GROOVE, KICK, GROOVE, PAWS, GROOVE, KICK + LEFT, GROOVE, HALF, BACK, HALF + LEFT, PAWS, HIPS, HIPS + LEFT, SHADES, SHADES};
+    static const uint8_t hop[16] = {0, 3, 6, 8, 9, 10, 10, 10, 9, 8, 7, 5, 3, 1, 0, 0};  // sixteenths of how high he jumps
+    int n, at;  // the picture, and how far in it, 0 to 255
+    const int bar = sound_bar(), is = sound_beat();
+    if (mood_t > 0 || bar < 0 || is < 0) {  // he cheers, by his own clock
+        n = (int)(tick / 22), at = (int)(tick % 22) * 256 / 22;
+        dance_picture(n % 4 == 3 ? KICK + (n & 4 ? LEFT : 0) : PAWS, hop[at >> 4] * 9 / 10);
+        if (at < 40) how.high = 226, how.wide = how.wide < 0 ? -286 : 286;
+        return;
+    }
+    n = bar * 4 + (sound_step() < 0 ? 0 : sound_step() / 4), at = is;
+    if (tempo >= 140) n = n * 2 + (at >> 7), at = at * 2 & 255;
+    const int kind = (tempo < 105 ? slow : tempo < 140 ? mid : fast)[n & 15], hard = kind % LEFT == PAWS || kind % LEFT == KICK;
+    dance_picture(kind, hop[at >> 4] * (tempo < 105 ? 2 : tempo < 140 ? 3 : 5) * (hard ? 2 : 1) / 10);
+    const int press = at < 50 ? (50 - at) / 2 : 0;  // and down on the beat
+    how.high = 256 - press, how.wide = how.wide < 0 ? -256 - press : 256 + press;
+}
 // In the silence, n frames after he moved
 static void getting_up(int n) {
     const int hy = n < 4 ? 8 : n < 8 ? 3 : 0;
@@ -1349,6 +1434,10 @@ static void pose_parts(void) {
         if (act == SHAKE) {
             how.ripple = t < 26;
             from_side(stand, 0, t < 26 ? &head : front, 0, 0, t / 2 & 1 ? &tail : &tail_up, 0);
+            return;
+        }
+        if (mood == DANCE) {
+            dancing();
             return;
         }
         if (mood == SLEEP) {

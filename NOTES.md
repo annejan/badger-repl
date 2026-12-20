@@ -351,3 +351,10 @@ One bullet each: what, the source, "Badge: yes/no", "Belongs: <file>".
   stand in real code of a scanned file: comments are stripped before the search.
   `mp_repl_continue_with_input()` wants the source without a newline at the end.
   Source: `src/py/modtime.c`, `src/repl.c`. Badge: yes. Belongs: toolchain.md.
+- A module `__getattr__` in C must return `MP_OBJ_NULL` for a name that it does
+  not know, and not raise: `import` itself asks the module for `__init__`.
+  Source: `src/py/modsnake.c`. Badge: no. Belongs: toolchain.md.
+- To compare a film before and after a change, hash every picture and the sound,
+  and wait until Python is ready before each step: two runs of the same program
+  differ when the sound and Python race. Source: `test/play.c film`. Badge: no.
+  Belongs: toolchain.md.

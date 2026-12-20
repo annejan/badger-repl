@@ -59,10 +59,10 @@ static mp_obj_t help(size_t n, const mp_obj_t* a) {  // whatever it is about
         "import world  world.years()  world.gravity(-1)\n"
         "world.fill(world.sand, 0, 0, 400, 50)\n"
         "world.blob(world.fire, 200, 50, 20)\n"
-        "import beat  beat.song(3)  beat.stop()\n"
+        "import beat  beat.song(3) beat.show() beat.stop()\n"
         "beat.play('kick', 'x..x..x.')  beat.tempo(140)\n"
-        "import snake  snake.feed('hi')  snake.friend()\n"
-        "she ate a word?  snake.burp()   F1: the film\n"
+        "import snake  snake.play()  snake.feed('hi')\n"
+        "ate a word? snake.burp()  snake.friend()  F1: film\n"
         "dig up is not a command\n");
     return mp_const_none;
 }

@@ -8,6 +8,7 @@
 #include "badger.h"
 #include "demo.h"
 #include "history.h"
+#include "play.h"
 #include "repl.h"
 #include "sound.h"
 #include "term.h"
@@ -71,7 +72,7 @@ static void text_step(int camera) {
         if (y < GROUND + 10) fell = false;
         else if (y > GROUND + 16 && !fell) {
             fell = true;
-            if (y < GROUND + 120 && grains_gravity_now() > 0) crumb = TERM_W * TERM_H - 1, climb = 0, flows = 480, hole = x - 15, sound_event(SOUND_LAND);
+            if (y < GROUND + 120 && !play_on() && grains_gravity_now() > 0) crumb = TERM_W * TERM_H - 1, climb = 0, flows = 480, hole = x - 15, sound_event(SOUND_LAND);
         }
     }
     if (flows > 0) flow(), flows--, flow(), flows--;

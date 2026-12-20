@@ -12,7 +12,9 @@
 #include "cave.h"
 #include "fun.h"
 #include "plat.h"
+#include "play.h"
 #include "repl.h"
+#include "score.h"
 #include "snake.h"
 #include "sound.h"
 #include "space.h"
@@ -90,12 +92,14 @@ static void film_start(void) {
     grains_clear();
     goal = camera16 = 0;
     space_reset();
+    play_reset();
     repl_reset();
 }
 void demo_init(bool no_window) {
     headless = no_window;
     grains_init();
     space_init();
+    play_init();
     film_start();
     repl_start();
 }
@@ -110,6 +114,8 @@ void demo_key(int key) {
     idle = 0;
     if (key == KEY_FILM) {
         film_start();
+    } else if (play_key(key)) {
+        somebody = true;
     } else {
         term_hush(false);
         somebody = true;
@@ -123,6 +129,9 @@ void demo_key(int key) {
         else term_key(key);
     }
     plat_unlock();
+}
+bool demo_film(void) {
+    return playing;
 }
 bool demo_ready(void) {
     plat_lock();
@@ -159,7 +168,7 @@ static void she_types(void) {
 }
 static void film_step(void) {
     if (!playing) {
-        if (space_on()) return;  // nothing is too late in there
+        if (space_on() || play_on()) return;  // nothing is too late in there
         const int long_ago = ++idle - (somebody ? 2 * AGAIN : AGAIN);
         calm               = snake_rides() ? calm + 1 : 0;  // it ends with the two of them, not in the middle of her meal
         if (long_ago > 30 * FPS || (long_ago > 0 && !comes && (calm > 4 * FPS || snake_length() == 0 || long_ago > 15 * FPS))) film_start();
@@ -194,7 +203,7 @@ static void film_step(void) {
     at++;
 }
 void demo_frame(uint16_t* screen) {
-    while (headless && repl_busy()) plat_sleep_ms(1);
+    while (headless && repl_busy() && !play_on()) plat_sleep_ms(1);
     plat_lock();
     frame++;
     film_step();
@@ -207,7 +216,7 @@ void demo_frame(uint16_t* screen) {
             return;
         }
     }
-    const int way = wake_dark() ? 0 : goal * 16 - camera16;
+    const int way = wake_dark() || play_still() ? 0 : goal * 16 - camera16;
     camera16 += way / 16 != 0 ? way / 16 : way > 0 ? 1 : way < 0 ? -1 : 0;
     const int camera = camera16 / 16;
     if (!wake_dark()) {
@@ -216,6 +225,8 @@ void demo_frame(uint16_t* screen) {
         badger_step();
         snake_step();
         fun_step(camera);
+        play_step(camera);
+        score_step();
         cave_wake(snake_rides() && camera + SCREEN_H == WORLD_H);
     }
     wake_step(camera);
@@ -228,7 +239,9 @@ void demo_frame(uint16_t* screen) {
         wake_draw(screen, seen);
         badger_draw(screen, seen);
         term_draw(screen);
+        score_draw(screen);
         snake_draw(screen, seen);
+        play_draw(screen, seen);
         cave_draw(screen, seen);
         wake_after(screen, seen);
     }

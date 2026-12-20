@@ -34,7 +34,7 @@
 #define DUCK   10
 #define FALLEN 400   // letters that fall at the same time
 
-enum { NONE, TREMBLE, ALIVE, SHAKE };            // what there is
+enum { NONE, TREMBLE, ALIVE, SHAKE, LENT };      // what there is; LENT: the game has her
 // And what she does. MEET: she comes up next to the badger and looks at him;
 // TYPE: at the prompt; BURP: next to him, with a word that has to come out;
 // FRIEND: on her way to his head; COIL: there, she gets small; RIDE: she sits on it
@@ -425,6 +425,34 @@ void snake_feed(const char* s, size_t len) {
     if (state == ALIVE && mood >= FRIEND) come_down(IDLE);
     if (state == ALIVE) bulge(), mouth = 12;
     sound_event(SOUND_BITE);
+}
+// The game takes her, and gives her back
+bool snake_lend(int* px, int* py) {
+    *px = *py = -1;
+    if (state == ALIVE) {
+        if (mood == RIDE) come_down(IDLE);
+        swallow(false);
+        mood = IDLE, timer = 0, raise = 0, burping = heart = leaving = duck = 0;
+        stopped = nest = stay = coming = false;
+        size -= 12;
+        if (size > EACH) return false;
+        *px = (int)x, *py = (int)y;
+    }
+    state = LENT, quake = 0;
+    if (spilt == spills)
+        for (int c = 0; c < WORLD_W; c++) heap[c] = INT16_MAX;
+    return true;
+}
+void snake_back(void) {
+    if (state != LENT) return;
+    state = NONE;
+    if (wanted) start();
+}
+void snake_drop(char c, bool pink, int px, int py) {
+    int i = c == '\0' ? FALLEN : 0;
+    while (c != '\0' && i < FALLEN && fallen[i].rest >= 0) i++;
+    if (c == ' ' || (c != '\0' && i == FALLEN)) return;
+    fallen[i] = (Letter){(float)(px - 4), (float)(py - 4), some(), -0.5f - 1.6f * (float)(rnd() % 100) / 100, c, pink ? STOLEN : PLAIN, 0, 0};
 }
 bool snake_rides(void) {
     return state == ALIVE && mood == RIDE;
@@ -1193,7 +1221,7 @@ static void draw_small(uint16_t* screen, int camera) {
         const int deep = burping > SWELL / 3 ? (burping < SWELL ? (int)(rnd() % 2) : 0) : mood == COIL ? duck * 17 / DUCK : leaving * 17 / (LEAVE / 2);
         draw_head(screen, hx, low * (top - 5 + deep), mood == COIL ? gaze : facing > 0 ? 0 : PI, facing, mouth > 0, false, false);
     } else {
-        const int out  = ride / 36 & 1;  // she breathes
+        const int out  = badger_dances() && sound_beat() >= 0 ? sound_beat() < 110 : ride / 36 & 1;  // she nods, or breathes
         const int deep = leaving > 0 ? (LEAVE - leaving) * SMALL_H / (LEAVE / 2) : ride < DUCK ? (DUCK - ride) * SMALL_H / DUCK : 0;
         const int right = peek < 0 ? -dir : dir, at = top - SMALL_H + COIL_FRONT - out + deep;
         if (tongue > 4 && peek != 0 && deep == 0) {
@@ -1275,6 +1303,12 @@ static void big(uint16_t* screen, char c, int px, int py) {
             for (int k = pass ? 0 : -1; k < (pass ? 2 : 3); k++)
                 for (int j = pass ? 0 : -1; j < (pass ? 2 : 3); j++) dot(screen, px + i / 8 * 2 + k, py + i % 8 * 2 + j, pass ? PINK : WHITE);
         }
+}
+void snake_head(uint16_t* screen, int px, int py, float to, int right, bool open, bool joined) {
+    draw_head(screen, px, py, to, right, open, joined, false);
+}
+void snake_disc(uint16_t* screen, int px, int py, int r, uint16_t colour) {
+    disc(screen, px, py, r, -1, colour);
 }
 void snake_draw(uint16_t* screen, int camera) {
     if (state == ALIVE || state == SHAKE) {

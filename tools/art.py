@@ -102,6 +102,11 @@ SHEETS = [
         ("sit-wipe", "The arm that wipes his brow, or scratches behind his ear", "top", ["wipe"]),
         ("sleep", "Asleep", "top", ["lie_body", "lie_tail", "lie_paw"]),
     ]),
+    ("badger-dance", BADGER, [
+        ("dance-body", "He dances: his body to us, the hips out, his back, half round", "top", ["dance_body", "dance_hips", "dance_back", "dance_side"]),
+        ("dance-limb", "The right leg: stands, kicks. The right arm: up, out, on his hip, at his glasses", "top", ["dance_leg", "dance_kick", "dance_up", "dance_out", "dance_akimbo", "dance_shades"]),
+        ("dance-head", "His glasses on his brow, and a wink", "top", ["head_cool"]),
+    ]),
     ("snek", SNEK, [
         ("snek-head", "Her head: 0, 22, 45 and 67 degrees up. The program turns and mirrors these", "top", [f"snek_head{i}" for i in range(4)]),
         ("snek-bite", "The same, with her mouth open", "top", [f"snek_bite{i}" for i in range(4)]),

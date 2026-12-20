@@ -10,12 +10,14 @@
 #include "demo.h"
 #include "fun.h"
 #include "plat.h"
+#include "play.h"
 #include "py/builtin.h"
 #include "py/compile.h"
 #include "py/gc.h"
 #include "py/repl.h"
 #include "py/runtime.h"
 #include "py/stackctrl.h"
+#include "score.h"
 #include "shared/runtime/gchelper.h"
 #include "snake.h"
 #include "sound.h"
@@ -31,7 +33,7 @@ static atomic_bool waiting, busy, reset;
 
 static bool eaten[32], asked;  // asked: he wanted to leave once already
 static int  missed, last;      // words that do not work: one that was asked for, one that went last
-static const char* const words[] = {"fill", "blob", "gravity", "years", "look", "Badger", "dig", "left", "right", "stop", "jump", "say", "hat", "hotel", "let_go", "dimensions", "play", "tempo", "song", "swing", "filter"};
+static const char* const words[] = {"fill", "blob", "gravity", "years", "look", "Badger", "dig", "left", "right", "stop", "jump", "say", "hat", "hotel", "let_go", "dimensions", "play", "tempo", "song", "swing", "filter", "show"};
 #define WORDS ((int)(sizeof(words) / sizeof(words[0])))
 void repl_break(const char* word) {
     for (int i = 0; i < WORDS; i++)
@@ -179,6 +181,8 @@ static void one_python(char* heap, void* top) {
     snake_reset();
     badger_reset();
     wake_reset();
+    play_reset();
+    score_reset();
     sound_reset();
     fun_reset();
     term_clear();

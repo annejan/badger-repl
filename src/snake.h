@@ -27,4 +27,10 @@ void snake_burp(void);                               // she gives back a word: r
 bool snake_prompt(void);                             // she goes to the prompt; true: she is there. Each frame
 void snake_peck(void);                               // there she hits a key
 void snake_wait(void);                               // and stays to see what comes of it
+// For the game (play.c), that moves her itself
+bool snake_lend(int* x, int* y);                     // she pulls herself in; true: she is the game's now, and her head was there. x < 0: nowhere
+void snake_back(void);                               // there is none; and if Python knows her name, she comes again
+void snake_drop(char c, bool pink, int x, int y);    // a letter falls there and turns to grains; '\0': her head
+void snake_head(uint16_t* screen, int x, int y, float to, int right, bool open, bool joined);  // on the screen
+void snake_disc(uint16_t* screen, int x, int y, int r, uint16_t colour);  // r: 0 to 10
 void snake_friend(void);                             // to the badger's head, at once; without a badger nothing happens

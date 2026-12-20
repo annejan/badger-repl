@@ -22,4 +22,5 @@ void demo_frame(uint16_t* rgb565);         // 60 times a second; SCREEN_W x SCRE
 void demo_key(int key);                    // from the main thread, between frames
 bool demo_ready(void);                     // the prompt waits for a line
 void demo_look(int y);                     // the camera's goal: the world's row at the top of the screen; with the lock
+bool demo_film(void);                      // the film types; with the lock
 int  demo_camera(void);                    // that row now; with the lock
