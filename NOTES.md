@@ -243,11 +243,14 @@ and Ctrl-C stops it. 165 KB of internal memory is left.
 
 Now here too: `src/demo.c` (the film, the camera), `term.c` (the prompt),
 `repl.c` (Python's thread), `history.c` (ten years of layers), `badger.c`, `snake.c`,
-`sound.c` and `song.c`, `src/py/mod*.c`. Test without hands: `desktop/badger --run
+`sound.c` and `song.c`, `src/py/mod*.c`. The film with its sound as an mp4 for a phone: `tools/video.sh SECONDS out.mp4`.
+Test without hands: `desktop/badger --run
 lines.txt`, or a line with `!` before it on the badge's USB console.
 
 ## Rules from the other projects
 
+- The human often looks from a phone (Claude remote): send pictures and mp4s as
+  files, never a path on the laptop.
 - **Sound at night**: the human sleeps next to the badge: "keep the badge runs at
   50% audio volume or less". `VOLUME` in `main/main.c` is 40. The film starts again
   by itself, with music: after a test, send `!^D` and leave the badge in the

@@ -114,6 +114,15 @@ int main(int argc, char** argv) {
         for (int n = 0; n < atof(argv[2]) * FPS; n++) demo_frame(fb), sound_mix(sound, RATE / FPS, RATE), fwrite(sound, 4, RATE / FPS, f);
         return fclose(f);
     }
+    if (strcmp(what, "--video") == 0 && argc > 4) {  // every other picture, rgb565, and the sound: tools/video.sh
+        FILE* f = fopen(argv[3], "wb");
+        if (f == NULL || (raw = fopen(argv[4], "wb")) == NULL) return 1;
+        for (int n = 0; n < atof(argv[2]) * FPS; n++) {
+            one();
+            if (n % 2 == 0) fwrite(fb, sizeof(fb), 1, f);
+        }
+        return fclose(f) | fclose(raw);
+    }
     if (strcmp(what, "--bench") == 0) {
         const Uint64 a = SDL_GetPerformanceCounter();
         for (int n = 0; n < 30 * FPS; n++) demo_frame(fb);
