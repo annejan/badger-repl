@@ -1,0 +1,25 @@
+// SPDX-FileCopyrightText: 2026 Anne Jan Brouwer
+// SPDX-License-Identifier: MIT
+//
+// The demo. Two threads: the main one calls demo_frame() and demo_sound(), the
+// other runs MicroPython (repl.c). demo_frame() holds plat_lock() while the
+// world moves; whatever Python calls takes it too.
+
+#pragma once
+
+#include <stdbool.h>
+#include <stdint.h>
+
+#include "grains.h"
+
+#define FPS 60
+
+// Keys are characters, and these
+enum { KEY_ENTER = '\n', KEY_BACKSPACE = 8, KEY_TAB = 9, KEY_BREAK = 3, KEY_LEFT = 256, KEY_RIGHT, KEY_UP, KEY_DOWN, KEY_FILM };
+
+void demo_init(bool headless);             // headless: every line is done before the next frame
+void demo_frame(uint16_t* rgb565);         // 60 times a second; SCREEN_W x SCREEN_H, or NULL: nothing is drawn
+void demo_key(int key);                    // from the main thread, between frames
+bool demo_ready(void);                     // the prompt waits for a line
+void demo_look(int y);                     // the camera's goal: the world's row at the top of the screen; with the lock
+int  demo_camera(void);                    // that row now; with the lock

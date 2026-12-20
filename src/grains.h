@@ -8,15 +8,24 @@
 
 #include <stdint.h>
 
-#define WORLD_W 400
-#define WORLD_H 240
+#define SCREEN_W 400
+#define SCREEN_H 240
+#define WORLD_W  SCREEN_W
+#define WORLD_H  (SCREEN_H * 5)  // deep: the camera goes down with the badger
 
-enum { G_AIR, G_DIRT, G_SAND, G_WATER, G_STONE, G_KINDS };
+// Fire burns wood and letters, rises and goes out. Wood (roots, grass) and bone
+// (fossils) stay. Letters fall like sand. Neon stays: the hotel
+enum { G_AIR, G_DIRT, G_SAND, G_WATER, G_STONE, G_FIRE, G_WOOD, G_BONE, G_LETTER, G_NEON, G_KINDS };
 
+void grains_init(void);
 void grains_clear(void);
 void grains_fill(int kind, int x, int y, int w, int h);  // cut to the world
 void grains_blob(int kind, int x, int y, int r);
+void grains_put(int kind, int shade, int x, int y);  // one grain in a shade of our choice, 0 to 15
+void grains_hotel(void);            // Hacker Hotel on the first screen, on the ground below that
+void grains_let_go(void);           // all neon is letters now, and falls
 int  grains_at(int x, int y);       // outside: G_STONE
 void grains_gravity(int g);         // 1 down, 0 none, -1 up
-void grains_step(void);             // one step of all of them
-void grains_draw(uint16_t* rgb565);  // WORLD_W x WORLD_H
+int  grains_gravity_now(void);
+void grains_step(int top);          // one step of the rows on the screen and some around it
+void grains_draw(uint16_t* rgb565, int top);  // SCREEN_W x SCREEN_H from that row; starts at a multiple of 4 bytes

@@ -1,35 +1,18 @@
 // SPDX-FileCopyrightText: 2026 Anne Jan Brouwer
 // SPDX-License-Identifier: CC0-1.0
 //
-// >>> badger: the badge's side, still the port kit's example with the grains in
-// it. The example: every component in one small app.
+// >>> badger: the badge's side. From the port kit's example: the crash record
+// first, then the SD log, the pictures through the mailbox, the sound ring that
+// paces the loop, and leaving in the right order.
 //
-// - The crash record first, then the SD log, the build stamp and the report
-//   of a previous crash or stall. A run after a crash only reports it and
-//   goes to the launcher.
-// - A 320x240 test picture, scaled and rotated by the PPA, presented through
-//   the mailbox from three pictures.
-// - A 440 Hz tone for one second through the sound ring, at the codec's
-//   measured rate. The ring's high mark paces the loop.
-// - USB mice and pads through badge_hid: presses are logged.
-// - The tick profiler for the first 5 s, written to the card.
-// - Esc or the power button leaves the way every port should: pause the
-//   stall detector, stop the sound, wait for the last picture (at most
-//   500 ms), stop USB, flush the log, then the launcher.
-// - F1 crashes on purpose, to test the crash path: the next start logs the
-//   report and goes to the launcher. F2 stalls on purpose: the stall detector
-//   restarts the badge after 30 s, and the next start does the same.
-// - F3 changes the size of the picture: 320x240, 160x120 and 320x200, each
-//   scaled to fit the panel by itself (tpk_display_present_async_sized()).
-// - A test with nobody at the badge: one word in /sd/tpk-minimal/autorun.txt
-//   ("sizes", "crash", "fault" or "stall") does the same 2 s after the
-//   start. The file is removed when it is read.
+// Keys: what one types goes to the prompt, Ctrl-C stops a line, F1 plays the
+// film again, Esc or the power button leaves. A line with a
+// '!' before it over the USB console is typed too: a test with nobody there.
 //
 // This file is CC0-1.0, to copy into a port. The app as a whole links GPL
 // components (tpk_audio_ring, tpk_crashlog, tpk_profiler) and is
 // GPL-3.0-or-later.
 
-#include <math.h>
 #include <stdio.h>
 #include <string.h>
 #include <sys/stat.h>
@@ -38,6 +21,7 @@
 #include "bsp/device.h"
 #include "bsp/display.h"
 #include "bsp/input.h"
+#include "bsp/led.h"
 #include "bsp/power.h"
 #include "bsp/storage.h"
 #include "esp_app_desc.h"
@@ -45,9 +29,13 @@
 #include "esp_log.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
+#include "freertos/semphr.h"
 #include "freertos/task.h"
+#include "hal/usb_serial_jtag_ll.h"
 #include "nvs_flash.h"
-#include "grains.h"
+#include "demo.h"
+#include "plat.h"
+#include "sound.h"
 #include "tpk_audio.h"
 #include "tpk_audio_ring.h"
 #include "tpk_crashlog.h"
@@ -59,16 +47,8 @@ static char const TAG[] = "badger";
 
 #define SD_ROOT  "/sd"
 #define DATA_DIR SD_ROOT "/badger"
-#define PIC_W    WORLD_W
-#define PIC_H    WORLD_H
-#define FPS      60
-
-// The picture's sizes for F3. All are drawn in the top left corner of a
-// 320x240 picture, so the lines stay PIC_W pixels apart.
-static const struct {
-    int w, h;
-} sizes[] = {{PIC_W, PIC_H}};
-#define SIZES ((int)(sizeof(sizes) / sizeof(sizes[0])))
+#define PIC_W    SCREEN_W
+#define PIC_H    SCREEN_H
 
 // The BSP owns the SD card. A card that was busy in the launcher a moment ago
 // can need a second try.
@@ -85,59 +65,102 @@ static esp_err_t mount_sd_card(void) {
     return err;
 }
 
-// For now: sand and water on some dirt, again every 10 s, and how long it takes.
-// MicroPython does not run here yet: see NOTES.md
-static int64_t step_us, draw_us;
-static void    draw_picture(uint16_t* pic, unsigned frame, int w, int h) {
-    (void)w, (void)h;
-    if (frame % (10 * FPS) == 0) {
-        grains_clear();
-        grains_fill(G_DIRT, 0, 90, WORLD_W, 150);
-        for (int x = 60; x < 360; x += 40) grains_blob(G_AIR, x, 130 + x % 70, 16);
-        grains_fill(G_AIR, 100, 88, 200, 12);
-        grains_blob(G_SAND, 200, 40, 30);
-        for (int x = 40; x < 380; x += 60) grains_blob(G_WATER, x, 20, 14);
-    }
-    const int64_t a = esp_timer_get_time();
-    grains_step();
-    const int64_t b = esp_timer_get_time();
-    grains_draw(pic);
-    step_us += b - a, draw_us += esp_timer_get_time() - b;
+// plat.h
+static SemaphoreHandle_t lock;
+static void (*python)(void);
+static volatile bool exiting;
+
+void* plat_alloc(size_t size) {
+    return heap_caps_calloc(1, size, MALLOC_CAP_SPIRAM);
+}
+uint32_t plat_ms(void) {
+    return (uint32_t)(esp_timer_get_time() / 1000);
+}
+void plat_sleep_ms(uint32_t ms) {
+    const TickType_t ticks = pdMS_TO_TICKS(ms);
+    vTaskDelay(ticks > 0 ? ticks : 1);
+}
+void plat_exit(void) {
+    exiting = true;
+}
+void plat_log(const char* text, size_t len) {
+    printf("%.*s", (int)len, text);
+}
+void plat_lock(void) {
+    xSemaphoreTake(lock, portMAX_DELAY);
+}
+void plat_unlock(void) {
+    xSemaphoreGive(lock);
+}
+static void python_task(void* arg) {
+    (void)arg;
+    python();
+    vTaskDelete(NULL);
+}
+void plat_thread(void (*run)(void), size_t stack) {
+    python = run;
+    // below the main task, on the other core: a busy line may not take the picture's time
+    if (xTaskCreatePinnedToCore(python_task, "python", stack, NULL, 1, NULL, 1 - xPortGetCoreID()) != pdPASS) ESP_LOGE(TAG, "No memory for Python");
 }
 
-// What autorun.txt asks for, and what F1 and F2 do.
-static void crash_on_purpose(bool fault_in_the_record) {
-    ESP_LOGW(TAG, "Crashing on purpose%s", fault_in_the_record ? ", with a second fault while the record is written" : "");
-    tpk_sdlog_flush();
-    if (fault_in_the_record) {
-        tpk_crashlog_test_wrapper_fault();
+// What comes in over the USB cable is typed too, when the line starts with '!':
+// a tty that echoes sends our own log back. !^C stops a line, !^D leaves, !^F is
+// the film
+static void leave(void);
+static void read_console(void) {
+    static char line[160];
+    static int  length;
+    static bool waits;  // a whole line, for when the prompt is back
+    uint8_t     c;
+    while (!waits && usb_serial_jtag_ll_rxfifo_data_available() && usb_serial_jtag_ll_read_rxfifo(&c, 1) == 1) {
+        if (c == '\n' || c == '\r') {
+            line[length] = '\0';
+            length       = 0;
+            waits        = line[0] == '!';
+        } else if (length < (int)sizeof(line) - 1) {
+            line[length++] = (char)c;
+        }
     }
-    *(volatile int*)0 = 0;
+    if (!waits) return;
+    const char what = line[1] == '^' ? line[2] : 0;
+    if (what == 0 && !demo_ready()) return;
+    waits = false;
+    if (what == 'C') demo_key(KEY_BREAK);
+    if (what == 'D') leave();
+    if (what == 'F') demo_key(KEY_FILM);
+    if (what != 0) return;
+    for (const char* k = line + 1; *k; k++) demo_key(*k);
+    demo_key(KEY_ENTER);
 }
-
-static void stall_on_purpose(void) {
-    ESP_LOGW(TAG, "Stalling on purpose: the stall detector restarts the badge");
-    tpk_sdlog_flush();
-    for (;;) {
-        vTaskDelay(pdMS_TO_TICKS(1000));  // no tpk_crashlog_progress()
+static void read_key(const bsp_input_event_t* event) {
+    if (event->type == INPUT_EVENT_TYPE_KEYBOARD) {
+        // .ascii does not know AltGr; .utf8 does
+        const bsp_input_event_args_keyboard_t* k = &event->args_keyboard;
+        const char c = k->utf8[0] != 0 && k->utf8[1] == 0 ? k->utf8[0] : k->ascii;
+        if ((k->modifiers & BSP_INPUT_MODIFIER_CTRL) && (c == 'c' || c == 'C' || c == 3)) demo_key(KEY_BREAK);
+        else if (c >= 32 && c < 127) demo_key(c);
+    }
+    if (event->type != INPUT_EVENT_TYPE_NAVIGATION || !event->args_navigation.state) return;
+    switch (event->args_navigation.key) {
+        case BSP_INPUT_NAVIGATION_KEY_RETURN: demo_key(KEY_ENTER); break;
+        case BSP_INPUT_NAVIGATION_KEY_BACKSPACE: demo_key(KEY_BACKSPACE); break;
+        case BSP_INPUT_NAVIGATION_KEY_TAB: demo_key(KEY_TAB); break;
+        case BSP_INPUT_NAVIGATION_KEY_LEFT: demo_key(KEY_LEFT); break;
+        case BSP_INPUT_NAVIGATION_KEY_RIGHT: demo_key(KEY_RIGHT); break;
+        case BSP_INPUT_NAVIGATION_KEY_UP: demo_key(KEY_UP); break;
+        case BSP_INPUT_NAVIGATION_KEY_DOWN: demo_key(KEY_DOWN); break;
+        case BSP_INPUT_NAVIGATION_KEY_F1: demo_key(KEY_FILM); break;
+        default: break;
     }
 }
-
-// One word from the trigger file, which is removed: a test that starts again
-// after a crash must not run twice.
-static void read_autorun(char* word, size_t size) {
-    word[0] = '\0';
-    FILE* f = fopen(DATA_DIR "/autorun.txt", "r");
-    if (f == NULL) {
-        return;
+static void show_leds(void) {
+    static uint32_t was[6] = {1, 1, 1, 1, 1, 1};
+    bool            changed = false;
+    for (int i = 0; i < 6; i++) {
+        const uint32_t now = sound_led(i);
+        if (now != was[i]) bsp_led_set_pixel((uint32_t)i, was[i] = now), changed = true;
     }
-    char format[16];
-    snprintf(format, sizeof(format), "%%%us", (unsigned)(size - 1));
-    if (fscanf(f, format, word) != 1) {
-        word[0] = '\0';
-    }
-    fclose(f);
-    remove(DATA_DIR "/autorun.txt");
+    if (changed) bsp_led_send();
 }
 
 // Leave to the launcher in the order the SNES port worked out: nothing is
@@ -203,7 +226,7 @@ void app_main(void) {
     const esp_app_desc_t* app = esp_app_get_description();
     char                  elf[17];
     esp_app_get_elf_sha256(elf, sizeof(elf));
-    ESP_LOGI(TAG, "Port kit example %s, ELF %s", app->version, elf);
+    ESP_LOGI(TAG, "badger %s, ELF %s", app->version, elf);
 
     // A crash early in start-up must not take its own report with it.
     tpk_crashlog_report();
@@ -216,12 +239,7 @@ void app_main(void) {
         return;
     }
     tpk_crashlog_watch();
-    char autorun[16] = "";
     if (have_card) {
-        read_autorun(autorun, sizeof(autorun));
-        if (autorun[0] != '\0') {
-            ESP_LOGI(TAG, "AUTORUN %s", autorun);
-        }
         tpk_profiler_start(xTaskGetCurrentTaskHandle(), xPortGetCoreID());
     }
 
@@ -256,14 +274,17 @@ void app_main(void) {
     tpk_sdlog_flush();
 
     static int16_t sound[2 * 1200];  // one frame of stereo at up to 72 kHz
-    float          phase      = 0.0f;
     unsigned       frame      = 0;
     unsigned       made       = 0;  // frames since the last heartbeat
     unsigned       last_shown = 0;
     int64_t        beat_us    = esp_timer_get_time();
     const int64_t  start_us   = beat_us;
     bool           profiling  = have_card;
-    int            size       = 0;  // index in sizes[]
+
+    lock = xSemaphoreCreateMutex();
+    bsp_led_set_mode(false);
+    demo_init(false);
+    int64_t frame_us = 0, sound_us = 0, worst_us = 0;
 
     for (;;) {
         // Events: the badge's keys, and what badge_hid posts for a USB keyboard
@@ -273,22 +294,14 @@ void app_main(void) {
                 event.args_action.state) {
                 leave();
             }
-            if (event.type == INPUT_EVENT_TYPE_NAVIGATION && event.args_navigation.state) {
-                if (event.args_navigation.key == BSP_INPUT_NAVIGATION_KEY_ESC) {
-                    leave();
-                }
-                if (event.args_navigation.key == BSP_INPUT_NAVIGATION_KEY_F1) {
-                    crash_on_purpose(false);
-                }
-                if (event.args_navigation.key == BSP_INPUT_NAVIGATION_KEY_F2) {
-                    stall_on_purpose();
-                }
-                if (event.args_navigation.key == BSP_INPUT_NAVIGATION_KEY_F3) {
-                    size = (size + 1) % SIZES;
-                    ESP_LOGI(TAG, "Pictures of %dx%d", sizes[size].w, sizes[size].h);
-                }
+            if (event.type == INPUT_EVENT_TYPE_NAVIGATION && event.args_navigation.state &&
+                event.args_navigation.key == BSP_INPUT_NAVIGATION_KEY_ESC) {
+                leave();
             }
+            read_key(&event);
         }
+        read_console();
+        if (exiting) leave();
         badge_hid_state_t usb;
         badge_hid_take_state(&usb, true, true);
         if (usb.gamepad_pressed != 0 || usb.mouse_pressed != 0) {
@@ -298,45 +311,12 @@ void app_main(void) {
         }
         tpk_crashlog_progress();  // from the event pump, not from the present call
 
-        // The trigger file's test, 2 s after the start
-        const int64_t run_us = esp_timer_get_time() - start_us;
-        if (autorun[0] != '\0' && run_us > 2000000) {
-            if (strcmp(autorun, "crash") == 0) {
-                crash_on_purpose(false);
-            } else if (strcmp(autorun, "fault") == 0) {
-                crash_on_purpose(true);
-            } else if (strcmp(autorun, "stall") == 0) {
-                stall_on_purpose();
-            } else if (strcmp(autorun, "sizes") == 0) {
-                // Each size for 2 s, the first one once more, then leave
-                const int step = (int)((run_us - 2000000) / 2000000);
-                if (step > SIZES) {
-                    ESP_LOGI(TAG, "AUTORUN done");
-                    leave();
-                }
-                if (size != (step + 1) % SIZES) {
-                    size = (step + 1) % SIZES;
-                    ESP_LOGI(TAG, "Pictures of %dx%d", sizes[size].w, sizes[size].h);
-                }
-            } else {
-                ESP_LOGW(TAG, "AUTORUN: no test of that name");
-                autorun[0] = '\0';
-            }
-        }
-
-        // One frame of sound: the tone for the first second, then silence.
-        // The ring's high mark makes this wait, which paces the loop.
+        // One frame of sound. The ring's high mark makes this wait, which paces
+        // the loop.
         const uint32_t frames = (rate + FPS / 2) / FPS;
-        const bool     tone   = esp_timer_get_time() - start_us < 1000000;
-        for (uint32_t i = 0; i < frames; i++) {
-            const int16_t s  = tone ? (int16_t)(sinf(phase) * 6000.0f) : 0;
-            sound[i * 2]     = s;
-            sound[i * 2 + 1] = s;
-            phase += 2.0f * (float)M_PI * 440.0f / (float)rate;
-            if (phase > 2.0f * (float)M_PI) {
-                phase -= 2.0f * (float)M_PI;
-            }
-        }
+        const int64_t  t0     = esp_timer_get_time();
+        sound_mix(sound, (int)frames, (int)rate);
+        sound_us += esp_timer_get_time() - t0;
         tpk_audio_ring_write(sound, frames);
 
         // One picture: draw into one the mailbox does not hold
@@ -347,14 +327,14 @@ void app_main(void) {
                 pic = candidate;
             }
         }
-        if (pic != NULL && !tpk_audio_ring_low()) {
-            draw_picture(pic, frame, sizes[size].w, sizes[size].h);
-            if (size == 0) {
-                tpk_display_present_async(pic);  // the size of tpk_display_init()
-            } else {
-                tpk_display_present_async_sized(pic, (size_t)sizes[size].w, (size_t)sizes[size].h, PIC_W);
-            }
-        }
+        if (tpk_audio_ring_low()) pic = NULL;
+        const int64_t t1 = esp_timer_get_time();
+        demo_frame(pic);
+        const int64_t took = esp_timer_get_time() - t1;
+        frame_us += took;
+        if (took > worst_us) worst_us = took;
+        if (pic != NULL) tpk_display_present_async(pic);
+        show_leds();
         frame++;
         made++;
 
@@ -376,8 +356,9 @@ void app_main(void) {
                      (unsigned long)shown.signal_timeouts, (unsigned long)tpk_audio_ring_level(),
                      (unsigned long)underruns, (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
                      (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
-            ESP_LOGI(TAG, "GRAINS step %.2f ms, draw %.2f ms a picture", step_us / 1000.0f / made, draw_us / 1000.0f / made);
-            step_us = draw_us = 0;
+            ESP_LOGI(TAG, "DEMO frame %.2f ms, worst %.2f; sound %.2f ms", frame_us / 1000.0f / made, worst_us / 1000.0f,
+                     sound_us / 1000.0f / made);
+            frame_us = sound_us = worst_us = 0;
             last_shown = shown.presented;
             made       = 0;
             beat_us    = now;

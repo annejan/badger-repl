@@ -1,0 +1,32 @@
+// SPDX-FileCopyrightText: 2026 Anne Jan Brouwer
+// SPDX-License-Identifier: MIT
+//
+// The prompt: text over the world, 50 x 12 characters of 8 x 8 pixels, and the
+// line that is being typed. Everything here: with plat_lock().
+
+#pragma once
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#define TERM_W 50
+#define TERM_H 12
+
+void term_clear(void);
+void term_write(const char* text, size_t len);  // what Python prints
+void term_prompt(bool more);                    // ">>> " or "... "
+void term_key(int key);                         // edits the line; Enter hands it to repl_run()
+bool term_ready(void);                          // a prompt is there
+const char* term_line(void);                    // what is typed so far
+// The text as things in the world. Cell (col, row) is at the pixels
+// (col * 8, row * 8) of the screen, not of the world.
+char term_at(int col, int row);                 // ' ' where nothing is
+char term_take(int col, int row);               // the same, and it is gone; never from the line being typed
+int  term_typed(void);                          // the first row of the line being typed: from there on nothing is taken; TERM_H: none
+void term_cursor(int* col, int* row);           // also when it blinks; the row can be above the screen
+unsigned term_scrolled(void);                   // how many rows went out at the top until now
+const uint8_t* term_bits(char c);               // 8 columns from the left, bit 0 at the top; only for what is printed
+void term_draw(uint16_t* screen);
+void term_draw_typed(uint16_t* screen);         // the line being typed once more, over what lies on it
+void term_glyph(uint16_t* screen, char c, int x, int y, uint16_t colour);  // cut to the screen

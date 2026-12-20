@@ -1,0 +1,29 @@
+// SPDX-FileCopyrightText: 2026 Anne Jan Brouwer
+// SPDX-License-Identifier: MIT
+#pragma once
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+// All with plat_lock()
+void badger_reset(void);                             // there is none
+void badger_step(void);                              // 60 times a second, after the grains
+void badger_draw(uint16_t* screen, int camera);
+bool badger_where(int* x, int* y);                   // his middle, in the world; false: no badger
+
+// On top of his head, between his ears, or on his hat: the first free pixel there,
+// in the world, as he is drawn now. dir: where he looks, -1 or 1. False: no badger, or
+// he is upside down
+bool badger_head(int* x, int* y, int* dir);
+bool badger_resting(void);                           // he stands still, sits or sleeps
+
+// What one can tell him. He starts at once and forgets what he was doing.
+// px < 0: without end. Without a badger nothing happens
+void badger_drop(int x);                             // he falls in from the top
+void badger_walk(int dir, int px);                   // dir: -1 left, 1 right
+void badger_dig(int dir, int px);                    // and 0: down
+void badger_jump(void);
+void badger_stop(void);
+void badger_say(const char* text, size_t len);
+void badger_hat(bool on);

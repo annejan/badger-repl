@@ -22,16 +22,18 @@ the human.
   deadline of Februari"
 - "I can glue a Tanmatsu, MCH, SHA and HH 2027 to a board ;-) or 3D print a
   nice holder for the lot"
+- "This 2D stuff is fun . . for a start .. but when we go further . . I would
+  love to see some other spectacular things <3"
+- "snake and badger are friends"
 
 ## When and where
 
 **Hacker Hotel 2027: 19 to 21 February 2027**, Hotel Zuiderduin, Egmond aan Zee
 (hackerhotel.nl, read 2026-12-20). The release is there: not in August.
 
-**The call for participation closes on 31 December 2026 at 23:59**, "no late
-submissions will be accepted": https://pretalx.hackerhotel.nl/2027/ . A slot
-for the demo (a talk, a show, a table with badges) has to be asked for before
-that. The human submits it; write them a proposal early.
+**The talk is submitted** (the human, 2026-12-20; the call closes on 31
+December). Not known here: the text as it was sent, and whether it is accepted.
+`PROPOSAL.md` was the draft.
 
 The birthday itself is in August 2027: the same demo can play again then.
 
@@ -58,6 +60,76 @@ other. The Tanmatsu leads.
    Tanmatsu, and it is yours: you type, and every badge on the table obeys.
 
 Proposed, not yet agreed with the human: everything but the quotes above.
+
+## The hotel
+
+The human, 2026-12-20, about the header picture of hackerhotel.nl: "use this
+image in some way". It is a drawing of the hotel in yellow lines.
+`tools/hotel.py` makes `src/hotel.h` of it: 384 x 235, one grain a pixel. The
+plan: `world.hotel()` builds it, the next line lets go of it, and it pours down
+as yellow sand and is the first ground. The picture is Hacker Hotel's: ask them
+before the release, and it is not under our licence.
+
+## The two are badge.team's mascots
+
+The human, 2026-12-20: "see our logos . .", with the logo (`ref/badgeteam-logo.png`,
+not in git; the vector: `konsool_mascots.svg` in website-badgeteam). Ours must be
+these two, not a badger and a python of our own:
+
+- **The badger**: pale warm grey all over, purple outlines, pointed ears, a
+  bushy tail, purple sunglasses. No black and white stripes. A home computer on his
+  shoulder like a boombox, his arm on a TV with a sunset over a purple grid.
+- **The snake**: yellow, purple outlines, sunglasses, **ones and zeros on the
+  skin**, a cassette player with the tape in her tail, a pink hoverboard.
+- Pink, blue, green and yellow confetti.
+
+The human also gave a cartoon of them (`ref/cartoon-hackerhotel.png`, not in git;
+on badge.team's page of the **Hacker Hotel 2020** badge, `Comic140x120_big.png`,
+6614x5669). Its story: the snek hears of hidden treasure,
+the badger stomps his paw on the map, "the two friends" go to a pyramid in
+Egypt, she finds an amulet, the door slams: "Welcome to Hackerhotel. Please
+check in at the sacrifice altar. Keep in mind that check-out is at... NEVER!",
+and then only eyes in the dark. From it:
+
+- **The snek is "she", the badger is "he".** She is small, curious, excited and
+  finds things; he is bigger, a bit worried, and wears a hat on adventures.
+- They go down for treasure: a reason to dig. She heard of it, he digs.
+
+And the older drawing of the two (`mascot.png` on badge.team's site): the badger a
+grey ink sketch with hatching, a lanyard with a purple R, and a purple badge.team
+badge in his hand; the snek small, dark gold, ones and zeros on her back. The
+human: "in this picture .. the badger is tired of building things and the snake
+is there to do some software smarties". So **he is the hardware, she is the
+software**: he digs and builds, she is the code. (On the site since November 2019;
+older than that: ask.)
+
+And on the **MCH2022** badge itself (the human: "they were flying kites on MCH";
+`mch2022.svg` on badge.team's site): line art in yellow on purple, the badger sits
+in the grass and looks up, the snek on his head, and they fly a kite whose five
+corners are the badge's LEDs. Golden curls of wind all around.
+
+So there are four styles, and that can be the journey (proposed): **the deeper
+they dig, the older they are drawn.** The logo's colours at the top, black and
+white ink in the layer of Hacker Hotel 2020, yellow lines on purple with the
+kite at MCH2022, the sketch with the lanyard at the bottom.
+
+They are by Stichting Badge.Team, CC BY 4.0: name them in the README and in the
+app. So our sprites of them are CC BY 4.0 too, not MIT.
+
+Proposed with them, not yet agreed: the lines that get typed are
+hers, the digging is his; the snake's scales are what she ate, and her cassette plays the music; the
+way to 3D is **into the TV**: its sunset and grid fill the screen, and there they
+ride the hoverboard together. The last picture is the logo.
+
+## After the 2D (proposed, not yet agreed; nothing measured)
+
+- `world.dimensions = 3`: the flat picture tips over and was one slice of a 3D
+  world. Then down the badger's own tunnel, the snake as a tube of typed code,
+  the fossils that come loose and turn, and the hotel in 3D as the finale.
+- First a rough tunnel on the badge, for the real frame rate.
+- **The snake and the badger are friends** (the human). So nobody chases anybody:
+  she eats lines because she is hungry, not because she is bad. They ride through
+  the tunnel, and they end together.
 
 ## The badges
 
@@ -108,16 +180,18 @@ Glue or print last. First a cardboard one with the real badges on it, until the
 places, the cables and the buttons that must stay free are right. The sizes:
 take them from the badges' own board files, then measure.
 
-## Open questions for the human
+## What the human answered (2026-12-20)
 
-1. Do all four still start? What firmware is on the MCH2022 and the SHA2017,
-   and may it be replaced? (The starfish is
-   here, more than one: "I have my starfishes".) Do the starfishes run
-   firmware already, and whose?
-2. At Hacker Hotel: a table where people walk by, a show on a stage, or both?
-   And does everybody's own starfish take part?
-3. Must it also be good with the Tanmatsu alone? (Proposed: yes. The other
-   badges make it better, nothing needs them.)
+1. The other badges stay where they are for now: "too lazy to fetch other
+   badges . . let's do the Tanmatsu work first". The firmware on the MCH2022
+   and the SHA2017 may be replaced later. Not answered: do all four still
+   start, and what do the starfishes run?
+2. At Hacker Hotel: both. A short show on a stage, then a table where people
+   type. Not answered: does everybody's own starfish take part?
+3. Yes: it must be complete on one Tanmatsu. The others only make it better.
+
+So on the Tanmatsu alone the ground is five screens deep, and the badger digs
+through all ten years there. With other badges he can leave the screen instead.
 
 ## How they could talk (not decided, nothing measured)
 
@@ -148,14 +222,17 @@ real badge. Until that works, the rest is a plan.
   `make build DEVICE=tanmatsu` works. MicroPython is not in it yet.
 - `port-kit/`: a submodule (`tanmatsu-port-kit`).
 
-Checked 2026-12-20: the desktop film runs; a step and the drawing take 0.08 ms a
-picture on the PC. The badge build compiles and was **not run**. It logs
-"GRAINS step ... draw ..." every 5 s to `/sd/badger/log.txt`: run that first. The ratio of
-the badge to the PC was 42 and 70 in two other projects, so it is measured,
-not guessed. Every pixel is the same small sum, with no texture to fetch: the
-P4's vector instructions (PIE) may help here, where they did not for PonyCamp.
+**On the badge, 2026-12-20** (badge-bsp 2.0.3, 400 x 240, everything in it): the
+whole film at 60 pictures a second. Moving and drawing 4 to 7.4 ms, the sound 0.9
+to 3.5 ms, of 16.7. `world.years()` costs one late picture (52 ms).
+The animals are the mascots now, and friends: `b.hat(True)`, `snake.friend()`. MicroPython
+runs in a task on the other core: `while True: pass` does not slow the picture,
+and Ctrl-C stops it. 165 KB of internal memory is left.
 
-Nothing in the film is final. There is no badger, no snake, no sound.
+Now here too: `src/demo.c` (the film, the camera), `term.c` (the prompt),
+`repl.c` (Python's thread), `history.c` (ten years of layers), `badger.c`, `snake.c`,
+`sound.c` and `song.c`, `src/py/mod*.c`. Test without hands: `desktop/badger --run
+lines.txt`, or a line with `!` before it on the badge's USB console.
 
 ## Rules from the other projects
 
@@ -167,8 +244,8 @@ Nothing in the film is final. There is no badger, no snake, no sound.
 - The example app links GPL components (`tpk_audio_ring`, `tpk_profiler`,
   `tpk_crashlog`): the badge app as a whole is GPL-3.0-or-later while it does.
   Our own files are MIT.
-- A badger and a python of our own: not the characters, songs or pictures of
-  somebody else's.
+- No characters, songs or pictures of somebody else's, but for the two the human
+  gave: badge.team's mascots and Hacker Hotel's drawing of the hotel.
 
 ## Lessons for the skill
 
@@ -181,3 +258,23 @@ One bullet each: what, the source, "Badge: yes/no", "Belongs: <file>".
   level it also needs `MICROPY_PY_SYS_PLATFORM`, and
   `MICROPY_ENABLE_EXTERNAL_IMPORT` and `MICROPY_PY_IO` at 0 as long as there
   are no files. Source: `desktop/`. Badge: no. Belongs: toolchain.md.
+- Builders that run at the same time each need a scratch folder with their own
+  name, for test binaries too: one checker overwrote the sanitizer build of
+  another in a shared folder. Source: this project, 2026-12-20. Badge: no.
+  Belongs: port-game, delegating to sub-agents.
+- `badge_recover` with `rom_reset` trips the running app's stack guard: the next
+  app that reads the crash record reports a "Stack protection fault" with an
+  MEPC in the ROM, and goes back to the launcher. It is not a crash of that app:
+  start it again. Badge: yes. Belongs: serial.md.
+- A prompt on the USB console must not take every line: a tty on the host that
+  still echoes sends the app's own log back. Ours takes only lines with `!`
+  before them. Badge: yes. Belongs: unattended.md.
+- Sanitizers and MicroPython: AddressSanitizer needs all of it built with
+  `-DMICROPY_NLR_SETJMP=1` (or a raised error gives a false stack overflow) and
+  `ASAN_OPTIONS=detect_stack_use_after_return=0` (or it hangs). ThreadSanitizer
+  needs the opposite: the normal jump, or it stops with "can't find longjmp buf".
+  Source: this project. Badge: no. Belongs: toolchain.md.
+- Names that only C outside the scanned module files uses (`MP_QSTR_x`) must
+  stand in real code of a scanned file: comments are stripped before the search.
+  `mp_repl_continue_with_input()` wants the source without a newline at the end.
+  Source: `src/py/modtime.c`, `src/repl.c`. Badge: yes. Belongs: toolchain.md.
