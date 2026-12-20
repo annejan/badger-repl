@@ -437,6 +437,24 @@ int sound_track(const char* name) {
     return -1;
 }
 
+const char* sound_name(int t) {
+    return names[t];
+}
+const pattern_t* sound_pattern(int t, int* at, bool* mine) {
+    const track_t* k = &track[t];
+    if (!running || k->p.len == 0 || now_step < 0) return NULL;
+    const int steps = k->p.len * k->p.every, bars = (steps + 15) / 16;
+    *at   = ((now_bar - k->born) % bars * 16 + now_step) % steps;
+    *mine = k->mine;
+    return &k->p;
+}
+float sound_bpm(void) {
+    return next_bpm;
+}
+int sound_level(void) {
+    return next_song >= 0 ? next_song : level;
+}
+
 static bool is_drum(int t) {
     return t <= T_DROP;
 }

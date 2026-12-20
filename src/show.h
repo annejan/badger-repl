@@ -13,5 +13,6 @@
 void show_init(void);
 void show_sign(const char* text);  // goes on letter by letter, buzzes, and falls down after a while; "" lets it fall now
 void show_fireworks(int rockets);
+void show_reset(void);
 void show_step(void);
 void show_draw(uint16_t* screen, int top);

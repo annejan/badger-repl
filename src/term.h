@@ -32,6 +32,7 @@ const uint8_t* term_bits(char c);               // 8 columns from the left, bit 
 // term_at() and the snake. The next key brings it back, and so does term_wake()
 void term_wake(void);
 void term_hush(bool soon);                      // the film: after some seconds, not half a minute
+int  term_bright(void);                         // 0 to 16: how much of it is there now
 void term_draw(uint16_t* screen);
 void term_draw_typed(uint16_t* screen);         // the line being typed once more, over what lies on it
 void term_glyph(uint16_t* screen, char c, int x, int y, uint16_t colour);  // cut to the screen

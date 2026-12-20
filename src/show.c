@@ -180,6 +180,10 @@ void show_init(void) {
     twice = plat_alloc(66 * 66);
     spark = plat_alloc(SPARKS * sizeof(spark_t));
 }
+void show_reset(void) {  // gone, without a trace
+    letters = lit = fallen = rockets = 0;
+    memset(spark, 0, SPARKS * sizeof(spark_t));
+}
 void show_step(void) {
     sign_step();
     fireworks_step();
