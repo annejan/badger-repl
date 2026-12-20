@@ -10,6 +10,7 @@
 
 #include "badger.h"
 #include "cave.h"
+#include "finale.h"
 #include "fun.h"
 #include "plat.h"
 #include "repl.h"
@@ -28,8 +29,13 @@
 static bool say_is_eaten(void) {
     return !repl_whole("say");
 }
-static bool flat(void) {
-    return !space_on();
+static bool flown(void) {  // the hotel is below us: on that she types the end
+    return !space_on() || space_rests();
+}
+static bool ended;  // the end was really there, all of it
+static bool the_end(void) {
+    if (finale_on()) ended = true, finale_last();
+    return !finale_on();
 }
 static bool arrived(void) {  // in the last cave. Something stopped him on the way: he goes on
     int x, y;
@@ -69,7 +75,8 @@ static const struct {
     {"snake.burp()", 4, say_is_back, 0},
     {"snake.feed('MADE OF CODE SINCE 2017')", 7, NULL, 0},
     {"snake.friend()", 18, snake_rides, 1},  // the first badge wakes up
-    {"world.dimensions(3)", 0, flat, 3},
+    {"world.dimensions(3)", 0, flown, 3},
+    {"world.the_end()", 0, the_end, 0},
 };
 #define LINES ((int)(sizeof(film) / sizeof(film[0])))
 
@@ -85,17 +92,19 @@ static void film_start(void) {
     playing = true;
     term_hush(true);
     at = letter = idle = waited = pecked = pause = 0;
-    somebody = comes   = false;
+    somebody = comes = ended = false;
     rest               = FPS;
     grains_clear();
     goal = camera16 = 0;
     space_reset();
+    finale_reset();
     repl_reset();
 }
 void demo_init(bool no_window) {
     headless = no_window;
     grains_init();
     space_init();
+    finale_init();
     film_start();
     repl_start();
 }
@@ -111,6 +120,7 @@ void demo_key(int key) {
     if (key == KEY_FILM) {
         film_start();
     } else {
+        finale_stop();
         term_hush(false);
         somebody = true;
         while (pecked > 0) term_key(KEY_BACKSPACE), pecked--;  // hers: it was only to get food
@@ -159,7 +169,7 @@ static void she_types(void) {
 }
 static void film_step(void) {
     if (!playing) {
-        if (space_on()) return;  // nothing is too late in there
+        if (space_on() || finale_on()) return;  // nothing is too late in there
         const int long_ago = ++idle - (somebody ? 2 * AGAIN : AGAIN);
         calm               = snake_rides() ? calm + 1 : 0;  // it ends with the two of them, not in the middle of her meal
         if (long_ago > 30 * FPS || (long_ago > 0 && !comes && (calm > 4 * FPS || snake_length() == 0 || long_ago > 15 * FPS))) film_start();
@@ -173,6 +183,10 @@ static void film_step(void) {
     }
     if (rest > 0) {
         rest--;
+        return;
+    }
+    if (at == LINES && ended) {  // from his dark television to a dark screen
+        film_start();
         return;
     }
     if (at == LINES) {
@@ -198,11 +212,22 @@ void demo_frame(uint16_t* screen) {
     plat_lock();
     frame++;
     film_step();
+    if (finale_on() && !finale_waits()) {  // the world and the flight stand still
+        finale_step();
+        if (finale_on()) {
+            if (screen != NULL) finale_draw(screen);  // without the prompt: each key brings that back
+            plat_unlock();
+            return;
+        }
+    }
+    const bool ends = finale_waits() && !wake_dark();  // it wants this picture
+    if (ends && screen == NULL) finale_take(NULL);
     if (space_on()) {  // the flat world stands still
         space_step();
         if (screen != NULL && space_on()) {
             space_draw(screen, camera16 / 16);
             term_draw(screen);
+            if (ends) finale_take(screen);
             plat_unlock();
             return;
         }
@@ -231,6 +256,7 @@ void demo_frame(uint16_t* screen) {
         snake_draw(screen, seen);
         cave_draw(screen, seen);
         wake_after(screen, seen);
+        if (ends) finale_take(screen);
     }
     plat_unlock();
 }

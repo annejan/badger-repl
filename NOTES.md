@@ -280,6 +280,11 @@ lines.txt`, or a line with `!` before it on the badge's USB console.
   only its README is in git); `tools/art.py import` takes their drawings. After a
   change of the film: correct the times in `kit.py`, and look that Hacker Hotel's
   drawing is not in it.
+- `world.the_end()` (`src/finale.c`) is the last line of the film: the logo, alive
+  (`tools/finale_art.py` has the shapes, the credits are one table at the top of
+  `finale.c`), 58 s, then the film again. So in an untouched film she does not come to
+  type any more: she eats the credits. She still comes 24 s after a human left.
+  Never ran on a badge. `test/end.sh`, then `test/end bench | keys | again | film | flight`.
 - `world.hotel()` and the end of the 3D flight are made after Hacker Hotel's drawing:
   ask them before the release.
 

@@ -4,6 +4,7 @@
 // >>> import world: what one can type about the ground
 
 #include "demo.h"
+#include "finale.h"
 #include "history.h"
 #include "plat.h"
 #include "py/obj.h"
@@ -118,6 +119,15 @@ static mp_obj_t world_dimensions(size_t n, const mp_obj_t* a) {  // dimensions([
 }
 static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(world_dimensions_obj, 0, 1, world_dimensions);
 
+static mp_obj_t world_the_end(void) {  // the two, and who made them
+    repl_guard("the_end");
+    plat_lock();
+    finale_start();
+    let_go();
+    return mp_const_none;
+}
+static MP_DEFINE_CONST_FUN_OBJ_0(world_the_end_obj, world_the_end);
+
 static const mp_rom_map_elem_t world_globals_table[] = {
     {MP_ROM_QSTR(MP_QSTR___name__), MP_ROM_QSTR(MP_QSTR_world)},
     {MP_ROM_QSTR(MP_QSTR_fill), MP_ROM_PTR(&world_fill_obj)},
@@ -128,6 +138,7 @@ static const mp_rom_map_elem_t world_globals_table[] = {
     {MP_ROM_QSTR(MP_QSTR_hotel), MP_ROM_PTR(&world_hotel_obj)},
     {MP_ROM_QSTR(MP_QSTR_let_go), MP_ROM_PTR(&world_let_go_obj)},
     {MP_ROM_QSTR(MP_QSTR_dimensions), MP_ROM_PTR(&world_dimensions_obj)},
+    {MP_ROM_QSTR(MP_QSTR_the_end), MP_ROM_PTR(&world_the_end_obj)},
     {MP_ROM_QSTR(MP_QSTR_neon), MP_ROM_INT(G_NEON)},
     {MP_ROM_QSTR(MP_QSTR_W), MP_ROM_INT(WORLD_W)},
     {MP_ROM_QSTR(MP_QSTR_H), MP_ROM_INT(WORLD_H)},

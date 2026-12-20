@@ -15,6 +15,7 @@ void space_init(void);  // once
 void space_reset(void);                          // flat, at once
 void space_go(bool deep);                        // into the television, or out of it again
 int  space_dimensions(void);                     // 2 or 3
+bool space_rests(void);                          // the flight is over, and before it goes back
 bool space_on(void);                             // the picture is ours; a bit longer than there are three
 void space_step(void);                           // 60 times a second while it is on
 void space_draw(uint16_t* screen, int camera);   // without the text; camera: where the flat world stands

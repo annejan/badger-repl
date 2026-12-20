@@ -44,3 +44,4 @@ void sound_song(int level);  // 0 to 3
 void sound_tempo(float bpm);
 void sound_swing(int percent);   // how late each second step is
 void sound_filter(int percent);  // -1: it moves by itself
+bool sound_song_now(int* level, int* filter);  // main thread: what these two were; false: Python's own loops play
