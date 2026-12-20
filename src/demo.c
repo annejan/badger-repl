@@ -96,6 +96,7 @@ static void film_start(void) {
 void demo_init(bool no_window) {
     headless = no_window;
     grains_init();
+    show_init();
     space_init();
     film_start();
     repl_start();

@@ -29,15 +29,15 @@ static int  lit, fallen, timer;
 
 // The badge's own letters, 8x8, made larger: each time two neighbours that are
 // the same round off a corner (Scale2x). What is left is the edge: a tube
-static uint8_t dots[66][66], twice[66][66];
+static uint8_t (*dots)[66], (*twice)[66];
 static void shape(char c) {
     const uint8_t* bits = term_bits(c);
     int n = 8;
-    memset(dots, 0, sizeof(dots));
+    memset(dots, 0, 66 * 66);
     for (int x = 0; x < 8; x++)
         for (int y = 0; y < 8; y++) dots[y + 1][x + 1] = bits[x] >> y & 1;
     for (; n < size; n *= 2) {
-        memset(twice, 0, sizeof(twice));
+        memset(twice, 0, 66 * 66);
         for (int y = 1; y <= n; y++)
             for (int x = 1; x <= n; x++) {
                 const uint8_t e = dots[y][x], b = dots[y - 1][x], h = dots[y + 1][x], d = dots[y][x - 1], f = dots[y][x + 1];
@@ -46,7 +46,7 @@ static void shape(char c) {
                 p[0] = odd && d == b ? d : e, p[1] = odd && b == f ? f : e;
                 q[0] = odd && d == h ? d : e, q[1] = odd && h == f ? f : e;
             }
-        memcpy(dots, twice, sizeof(dots));
+        memcpy(dots, twice, 66 * 66);
     }
 }
 static bool tube(int x, int y) {
@@ -115,7 +115,7 @@ typedef struct {
     uint8_t life, colour;
 } spark_t;
 static rocket_t rocket[ROCKETS];
-static spark_t  spark[SPARKS];
+static spark_t* spark;
 static int      rockets, next;
 static const uint32_t colours[6] = {0xFFD23C, 0xFF4F9A, 0x3CD8FF, 0xB070FF, 0x7CF070, 0xFF8A30};
 
@@ -174,6 +174,11 @@ static void fireworks_step(void) {
         const int u = s->x >> BITS, v = s->y >> BITS;
         if (v >= 0 && dice(2) == 0 && grains_at(u, v) == G_AIR) grains_put(s->colour == 0 ? G_LETTER : G_SAND, dice(16), u, v);
     }
+}
+void show_init(void) {
+    dots  = plat_alloc(66 * 66);
+    twice = plat_alloc(66 * 66);
+    spark = plat_alloc(SPARKS * sizeof(spark_t));
 }
 void show_step(void) {
     sign_step();

@@ -269,6 +269,12 @@ lines.txt`, or a line with `!` before it on the badge's USB console.
   of the fossils stand in `history.c` AND `wake.c`; the lake of 2022 also in `demo.c`
   and `fun.c`. Badge, version 8, the whole film: 60 fps; frame 3.3 to 12.1 ms, worst
   15.1 (tunnel); a loop without end stops at Ctrl-C.
+- `src/show.c`: `world.sign('name')` (neon, falls down after 10 s), `world.fireworks(n)`.
+  `world.tilt()`: the ground follows the badge's motion sensor (its Y, -9.8 when the left
+  side hangs down, from graceloader's notes); `world.tilt(n)` -8 to 8 by hand. Version 9 on
+  the badge: 60 fps, frame 4.1 to 6.6 ms. To see by a human: is left really left?
+- In the first 10 s the badge makes about 55 frames/s and the sound has some 180 gaps:
+  probably the profiler, which writes to the card then. Look at it before the release.
 - `sha2017/`: the first badge's own part, in a simulator of its e-ink; it builds, and
   has never run on a badge. Its README has the safe first try.
 - `mch2022/`: the kite in golden wind, computed by the FPGA: Verilog, a bench, the
