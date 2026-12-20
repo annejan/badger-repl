@@ -286,7 +286,9 @@ over USB possibly .. Many options"; the star "can (should) have own firmware for
 - A button, a finger or a visitor's star on any badge rains a little gold on the Tanmatsu.
 - With only the wire outwards, as planned for Tuesday, all is as before: a slam starts the MCH2022.
 - `tools/all.sh SECONDS FOLDER` runs all four programs together, joined by pipes with the real bytes.
-  Tested so: all; nobody; only the SHA2017; the MCH2022 pulled out. **On no badge yet.**
+  Tested so: all; nobody; only the SHA2017; the MCH2022 pulled out. On the MCH2022 alone (2026-12-20, with
+  the FPGA's mouth, no wires): 66 to 79 pictures a second, sound on time, a button by the console goes on.
+  Not yet with a Tanmatsu on the wire.
 
 The wires, with the way back:
 
