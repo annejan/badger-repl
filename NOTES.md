@@ -259,6 +259,8 @@ lines.txt`, or a line with `!` before it on the badge's USB console.
   wakes up when she sits on his head. Its words ("10", a heart, "your turn") are
   Claude's: ask the human.
 - The film waits for events (`until` in `src/demo.c`), no longer for luck.
+- Badge, version 6, one film: 60 fps. Frame 3.6 to 6.9 ms on the way, 8.0 to 8.6
+  (worst 10.8) in the cave with her, sound 0.9 to 4.0; `world.years()` 48 ms once.
 - Scouts' reports for later: `ref/scout/` (not in git): MCH2022 with its FPGA,
   SHA2017, and 32 ideas for more fun. **Trap**: the MCH2022 and the Tanmatsu have
   the same USB id 16d0:0f9a; unplug the Tanmatsu before using the MCH tools.
