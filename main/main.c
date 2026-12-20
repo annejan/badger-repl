@@ -16,6 +16,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <unistd.h>
 
 #include "badge_hid_host.h"
 #include "bsp/device.h"
@@ -270,7 +271,9 @@ void app_main(void) {
         return;
     }
     tpk_crashlog_watch();
-    if (have_card) {
+    // it costs pictures and sound while it writes: only when somebody asks, with a file
+    const bool profile = have_card && access(DATA_DIR "/profile.txt", F_OK) == 0;
+    if (profile) {
         tpk_profiler_start(xTaskGetCurrentTaskHandle(), xPortGetCoreID());
     }
 
@@ -311,7 +314,7 @@ void app_main(void) {
     unsigned       last_shown = 0;
     int64_t        beat_us    = esp_timer_get_time();
     const int64_t  start_us   = beat_us;
-    bool           profiling  = have_card;
+    bool           profiling  = profile;
 
     lock = xSemaphoreCreateMutex();
     bsp_led_set_mode(false);

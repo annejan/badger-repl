@@ -273,8 +273,24 @@ lines.txt`, or a line with `!` before it on the badge's USB console.
   `world.tilt()`: the ground follows the badge's motion sensor (its Y, -9.8 when the left
   side hangs down, from graceloader's notes); `world.tilt(n)` -8 to 8 by hand. Version 9 on
   the badge: 60 fps, frame 4.1 to 6.6 ms. To see by a human: is left really left?
-- In the first 10 s the badge makes about 55 frames/s and the sound has some 180 gaps:
-  probably the profiler, which writes to the card then. Look at it before the release.
+- `src/finale.c`, `finale_art.h` (made by `tools/finale_art.py`): `world.the_end()`, the
+  film's last line; the credits are one table at its top. `src/ride.c`: `world.ride()`,
+  `world.score`, `world.best`. `src/play.c`: `snake.play()`, `snake.best`. `src/score.c`:
+  the pattern of `beat.play()` on the screen; he dances to it.
+- Version 13 on the badge, 60 fps: the end 6.7 to 9.8 ms a picture (worst 18.4, once, in
+  the last zoom), the ride 7.5 to 12.3 (worst 14.5), the game 5.7 to 7.2, the panel with
+  song 3 8.2. 110 KB internal RAM free; 4 pages of AppFS left on this badge.
+- The profiler writes only when `/sd/badger/profile.txt` is there: it made gaps in the sound.
+- Weak: `world.years()` still holds one picture for 50 ms, with a small gap in the sound.
+
+### Questions about the new parts
+
+1. The credits: "code: Anne Jan Brouwer and Claude", and "check-out is at... never" at the end?
+2. `world.tilt()`: does the water run to the side that really hangs down?
+3. `world.ride()`: good with the real keys, or too easy? (no key 318, a bot that begins 1582)
+4. `print('x'*600)` before `snake.play()` gives an easy high score: a fun cheat?
+5. Keep the best scores when the badge goes off?
+
 - `sha2017/`: the first badge's own part, in a simulator of its e-ink; it builds, and
   has never run on a badge. Its README has the safe first try.
 - `mch2022/`: the kite in golden wind, computed by the FPGA: Verilog, a bench, the
