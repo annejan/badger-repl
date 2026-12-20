@@ -115,7 +115,7 @@ struct Wire {
     long                 noise = 0;
     void step(Vboard& b) {  // called when now == next
         if (n < 0) {
-            b.pmod = 255, pin = (int)dice(8);
+            b.pmod = 255, pin = (int)dice(6);
             if (dice(12) == 0) {  // too short for a start, or low for long: no byte
                 b.pmod = 255 & ~(1 << pin), noise++;
                 next = now + (dice(2) ? 3 * US : 3 * MS), n = 20;

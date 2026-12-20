@@ -38,11 +38,15 @@ static void go_home(void) {
     REG_WRITE(RTC_CNTL_STORE0_REG, 0);  // the old launcher (2.0.9) reads here which app to start
     bsp_device_restart_to_launcher();
 }
+static line_t wire;  // the Tanmatsu's, both ways
+static void   pressed(void) {
+    story_key(), line_report(&wire, LINE_TOUCHED, 0);
+}
 static void look_for_keys(TickType_t wait) {
     bsp_input_event_t e;
     uint8_t           c;
     while (esp_rom_output_rx_one_char(&c) == 0) {  // from the console, for a test without hands: a button, louder, softer
-        if (c == 'k') story_key();
+        if (c == 'k') pressed();
         else if (c == '+' || c == '-') speaker_louder(c == '+' ? 10 : -10);
     }
     while (keys && xQueueReceive(keys, &e, wait) == pdTRUE) {
@@ -51,7 +55,7 @@ static void look_for_keys(TickType_t wait) {
         if (e.args_navigation.key == BSP_INPUT_NAVIGATION_KEY_HOME) go_home();
         if (e.args_navigation.key == BSP_INPUT_NAVIGATION_KEY_UP) speaker_louder(10);
         else if (e.args_navigation.key == BSP_INPUT_NAVIGATION_KEY_DOWN) speaker_louder(-10);
-        else story_key();
+        else pressed();
     }
 }
 static void failed(int lights, const char* why) {
@@ -88,7 +92,10 @@ static double listen(const uint8_t* heard, line_t* line, double now) {
     count = heard[1];
     for (int i = HEARD - more; i < HEARD; i++) {
         const int event = line_byte(line, heard[2 + i], now);
-        if (event == 0) continue;
+        uint8_t say[1 + LINE_SIZE] = {TO_MOUTH};
+        line->state = (uint8_t)story_state();
+        if (line_reply(line, LINE_MCH2022, say + 1) > 0) out(say, sizeof(say));
+        if (event == 0 || event >= LINE_ANSWERED || (event >= LINE_TURN_OF && !(line->known >> LINE_MCH2022 & 1))) continue;  // he goes round only when they hear us
         ESP_LOGI(TAG, "the conductor: event %d", event);
         story_event(event);
     }
@@ -143,7 +150,6 @@ void app_main(void) {
     inside = 20000;  // the echoes of 32 KB go outside: the drivers want some memory too
     if (speaker_start() != ESP_OK) ESP_LOGE(TAG, "no sound");
     ESP_LOGI(TAG, "free: %u inside", (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL));
-    line_t        line  = {0};
     const int64_t start = esp_timer_get_time();
     int64_t       report = start, reading = 0, thinking = 0, sending = 0, most = 0, before = start;
     int           pictures = 0, late = 0;
@@ -151,7 +157,7 @@ void app_main(void) {
         const int64_t now = esp_timer_get_time();
         if (fpga_read(answer, size) == ESP_OK && answer[0] == FPGA_ID) send_window(answer);
         else late++;
-        const double  beat = listen(answer, &line, (double)(now - start) / 1e6);
+        const double  beat = listen(answer, &wire, (double)(now - start) / 1e6);
         const int64_t a = esp_timer_get_time();
         uint8_t       strip[15];
         if (!story_step(beat, &p, strip)) {
@@ -173,7 +179,7 @@ void app_main(void) {
         before = now;
         if (now - report > 5000000) {
             ESP_LOGI(TAG, "%.1f pictures a second; %d us to read, %d to think, %d to send; the longest %d us; %d went wrong; %u messages, %.0f bpm", pictures * 1e6 / (double)(now - report),
-                     (int)(reading / pictures), (int)(thinking / pictures), (int)(sending / pictures), (int)most, late, line.good, line.bpm);
+                     (int)(reading / pictures), (int)(thinking / pictures), (int)(sending / pictures), (int)most, late, wire.good, wire.bpm);
             speaker_report();
             report = now, pictures = late = 0, reading = thinking = sending = most = 0;
         }

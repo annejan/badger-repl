@@ -26,6 +26,8 @@ bool badger_cosy(void);                              // he sits with his televis
 // What one can tell him. He starts at once and forgets what he was doing.
 // px < 0: without end. Without a badger nothing happens
 void badger_drop(int x);                             // he falls in from the top
+void badger_enter(int x, int y);                     // or in from there
+void badger_leap(int dir);                           // off the edge where he stands, far
 void badger_walk(int dir, int px);                   // dir: -1 left, 1 right
 void badger_dig(int dir, int px);                    // and 0: down
 void badger_jump(void);

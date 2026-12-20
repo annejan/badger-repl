@@ -15,7 +15,8 @@ enum {
     TO_COLOURS,  // address (2), n, n words: see below
     TO_SHAPE,    // SHAPE bytes: where in the window the badger is, 1 bit for each grain, placed as
                  // the window is; the left one is the highest bit. What is there does not move
-    TO_REGISTERS // REGISTERS bytes: from now on this is the picture. The FPGA is hungry until it comes
+    TO_REGISTERS,// REGISTERS bytes: from now on this is the picture. The FPGA is hungry until it comes
+    TO_MOUTH     // 6 bytes: they go out on the wire back to the Tanmatsu
 };
 // The ring: the world's row y is at row y & 255. 256 rows from `base` on are there, the
 // screen's 240 and 8 above and below it.

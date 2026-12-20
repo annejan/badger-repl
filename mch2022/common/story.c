@@ -5,6 +5,8 @@
 // clay, the bottom of the sea that it was before, and a ship that went down in it.
 #include "story.h"
 
+#include "line.h"
+
 #define SHAFT_L 138
 #define SHAFT_R 182
 #pragma GCC diagnostic ignored "-Wunused-function"  // most badges are not here
@@ -240,6 +242,7 @@ enum { FALL, WAIT, LOOK_ROUND, TALK, GO_DOWN, IN_HOLD, FOUND, PARTY, AWAY, DARK 
 static int      act, t, shake, flash, shower, idle, since;
 static unsigned pictures;
 static bool     found, wanted, conducted;  // wanted: somebody asked for it, and he had not landed yet
+static bool     turns, handed, together, finished;  // he goes from badge to badge; he is here, or everywhere; he was here
 static int      again;                    // how often the party went on, because the conductor did
 
 static void next(int a) {
@@ -266,11 +269,22 @@ void story_key(void) {
     else shower += 50;
 }
 void story_conductor(bool there) {
+    if (!there) turns = handed = together = finished = false;
     conducted = there;
 }
 void story_event(int event) {
+    if (event >= HEARD_TURN) {  // there is one badger, and the conductor says where he is
+        const int who = event - HEARD_TURN;
+        turns = true, handed = who == LINE_MCH2022, together = who == LINE_ALL, finished = false;
+        if (handed) {
+            wanted = true;
+            if (act == WAIT) badger_reset(), next(FALL);  // he falls in, out of the Tanmatsu's ground
+            if (act == FALL) t = 60;
+        } else if (act == WAIT && !together) badger_reset(), next(FALL), shake = 6;  // gone, to where he is
+        return;
+    }
     if (act <= WAIT) {  // what shakes the ground there wakes the camp here. Of the rest he only looks up: it may go on all evening
-        if (event == HEARD_SLAM || event == HEARD_DROP) wanted = true, flash = 40, shake = 24, sound_event(event == HEARD_SLAM ? SOUND_SLAM : SOUND_LAND);
+        if (event == HEARD_SLAM || event == HEARD_DROP) wanted |= !turns, flash = 40, shake = 24, sound_event(event == HEARD_SLAM ? SOUND_SLAM : SOUND_LAND);
         else if (event == HEARD_LAND) shake = 6;
         else if (act == WAIT && badger_resting()) badger_glance(rand_of(2) ? 1 : -1, 50);
         return;
@@ -299,6 +313,7 @@ static void play(void) {
     t++;
     switch (act) {
         case FALL:
+            if (t == 60 && turns && !handed && !together && !wanted) t = 59;  // he is in another badge. The fire burns
             if (t == 70) badger_drop(MIDDLE);
             if (t > 100 && there && badger_resting()) shake = 12, next(WAIT);
             break;
@@ -334,6 +349,7 @@ static void play(void) {
         case PARTY:
             badger_dance(beat_now < 0 || t >= 900 ? 0 : 124);
             if (t % 130 == 1) shower += 60;
+            if (handed && t == 420) t = 899;  // the others wait for it
             if (t == 840 && conducted && beat_now >= 0 && again < 6) t = 100, again++;  // as long as they play there
             if (t == 900) badger_dance(0), say("bye, sea!");
             if (t == 1010) grains_gravity(-1), flash = 60, sound_event(SOUND_SLAM), next(AWAY);  // and all of it falls up
@@ -341,10 +357,14 @@ static void play(void) {
         case AWAY:
             if (t == 50)  // she has been wet for long enough
                 for (int i = 0; i < 9; i++) grains_put(G_FIRE, 15, 40 + i * 30, HOLD_LOW - 1), grains_put(G_FIRE, 15, 45 + i * 28, HOLD_TOP);
+            if (t == 340 && handed) handed = false, finished = true;
             if (t == 420) next(DARK);
             break;
         default: break;
     }
+}
+int story_state(void) {
+    return finished ? LINE_DONE : handed ? LINE_PLAYS : LINE_WAITS;
 }
 int story_song(void) {  // quiet in the camp and in the hold; then all of it
     return act == GO_DOWN ? 1 : (act == FOUND && t > 150) || (act == PARTY && t < 850) ? 3 : 0;

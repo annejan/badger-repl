@@ -16,7 +16,8 @@ module top (
     output wire       lcd_rst_n,
     input  wire       lcd_mode,
     input  wire       lcd_fmark,
-    input  wire [7:0] pmod,
+    input  wire [5:0] pmod,       // three rows of it: the Tanmatsu's wire
+    output wire [1:0] back,       // and the fourth: our answers
     output wire [2:0] led
 );
     // ---- 12 MHz times 80 / 32 is 30 MHz
@@ -63,7 +64,9 @@ module top (
         .clk(clk), .spi_clk(spi_clk), .spi_cs_n(spi_cs_n), .spi_mosi(spi_mosi), .spi_miso(miso), .answer(heard),
         .more_addr(more_addr), .more(more), .first(first), .strobe(spi_strobe), .data(data), .last(last)
     );
-    ear ear_i (.clk(clk), .rst(rst), .pins(pmod), .take(first), .answer(heard));
+    ear ear_i (.clk(clk), .rst(rst), .pins({2'b11, pmod}), .take(first), .answer(heard));
+    wire says;
+    mouth mouth_i (.clk(clk), .rst(rst), .first(first), .strobe(spi_strobe), .last(last), .data(data), .low(says));
     ground ground_i (
         .clk(clk), .rst(rst),
         .spi_first(first), .spi_strobe(spi_strobe), .spi_data(data), .spi_last(last),
@@ -90,5 +93,8 @@ module top (
     SB_IO #(.PIN_TYPE(6'b1101_01)) pull[2:0] (
         .PACKAGE_PIN({irq_n, lcd_rst_n, lcd_cs_n}), .OUTPUT_CLK(clk),
         .OUTPUT_ENABLE({hungry && talks, reset, cs}), .D_OUT_0(3'b000)
+    );
+    SB_IO #(.PIN_TYPE(6'b1101_01)) answer[1:0] (
+        .PACKAGE_PIN(back), .OUTPUT_CLK(clk), .OUTPUT_ENABLE({2{says}}), .D_OUT_0(2'b00)
     );
 endmodule

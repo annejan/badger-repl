@@ -18,6 +18,7 @@
 #include "freertos/task.h"
 #include "nvs.h"
 #include "nvs_flash.h"
+#include "line.h"
 #include "part.h"
 #include "plat.h"
 
@@ -53,8 +54,9 @@ void app_main(void) {
     // the Tanmatsu's wire, on the expansion port: X3 pin 3. Pulled up: without a wire it is quiet
     ESP_ERROR_CHECK(uart_driver_install(UART_NUM_1, 512, 0, 0, NULL, 0));
     ESP_ERROR_CHECK(uart_param_config(UART_NUM_1, &cable));
-    ESP_ERROR_CHECK(uart_set_pin(UART_NUM_1, UART_PIN_NO_CHANGE, PIN_WIRE, UART_PIN_NO_CHANGE, UART_PIN_NO_CHANGE));
+    ESP_ERROR_CHECK(uart_set_pin(UART_NUM_1, PIN_WIRE_BACK, PIN_WIRE, UART_PIN_NO_CHANGE, UART_PIN_NO_CHANGE));
     ESP_ERROR_CHECK(gpio_set_pull_mode(PIN_WIRE, GPIO_PULLUP_ONLY));
+    ESP_ERROR_CHECK(gpio_od_enable(PIN_WIRE_BACK));
     gpio_config_t button = {.pin_bit_mask = 1ULL << PIN_FLASH, .mode = GPIO_MODE_INPUT, .pull_up_en = GPIO_PULLUP_ENABLE};
     ESP_ERROR_CHECK(gpio_config(&button));
 
@@ -80,7 +82,11 @@ void app_main(void) {
         for (int i = 0; i < n; i++)
             if (words_byte(&words, (char)in[i], &e)) part_event(&e);
         const int m = uart_read_bytes(UART_NUM_1, in, sizeof(in), 0);
-        for (int i = 0; i < m; i++) part_wire(in[i]);
+        for (int i = 0; i < m; i++) {
+            uint8_t reply[LINE_SIZE];
+            part_wire(in[i]);
+            if (part_answer(reply) > 0) uart_write_bytes(UART_NUM_1, reply, sizeof(reply));
+        }
         if (now - looked >= 30) {
             looked = now;
             const int t = touch_read(), held = (t < 0 ? 0 : t) | (gpio_get_level(PIN_FLASH) ? 0 : 0x100);

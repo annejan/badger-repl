@@ -266,7 +266,47 @@ some GPIO from CATT to the 3 other badges". Proposed, not built, nothing measure
   beat. One talks at a time, and the range is a few metres. So the wire carries the beat, and
   infrared carries the people.
 - What people send is only an event that the demo knows. Never text that is typed or run.
-- Later, if wanted: a wire back from each, so that the conductor knows who plays.
+- The wire back is built now: see "He goes round".
+
+## He goes round (2026-12-20)
+
+The human: "The demo should probably have a nice handover flow"; "interaction of any of the badges can
+go back to Tanmatsu .. right ?"; "we wire them up"; "The IR of both should just be for interacting with
+people"; "The installation should be easy to setup at later events too"; "Probably with just the
+Tanmatsu taken out .. And put back in .. And some connectors etc"; "Could also communicate between badges
+over USB possibly .. Many options"; the star "can (should) have own firmware for this too .. Or at-least own app".
+
+- `b.visit()` (`src/round.c`): after "treasure!" he leaps into the badge on the cave's wall, falls into
+  the camp of the MCH2022, digs into the SHA2017, wakes the star, and comes home. It says who is there:
+  `[2022, 2017, 2027]`. Each part is as long as that badge needs; it says itself when it is done.
+  About 125 seconds more, with all three. At the flight and the end all play at once.
+- **Nothing to set up.** The Tanmatsu asks each badge 3 times a second, and only who is asked answers:
+  one wire back for all. Who does not answer for 2 seconds is not there, and he skips it. Nobody there:
+  the film is as it was. Pull the Tanmatsu out and the others wait; put it back and it goes on.
+- A button, a finger or a visitor's star on any badge rains a little gold on the Tanmatsu.
+- With only the wire outwards, as planned for Tuesday, all is as before: a slam starts the MCH2022.
+- `tools/all.sh SECONDS FOLDER` runs all four programs together, joined by pipes with the real bytes.
+  Tested so: all; nobody; only the SHA2017; the MCH2022 pulled out. **On no badge yet.**
+
+The wires, with the way back:
+
+| | hears on | answers on |
+|---|---|---|
+| Tanmatsu, CATT from below | row 2, left pin (pin 3, D4, GPIO 12) | row 4, both pins |
+| MCH2022, PMOD from above | rows 1 to 3, any pin (**row 4 is no longer for that**) | row 4, either pin |
+| SHA2017, X3 | pin 3 (GPIO 33) | pin 4 (GPIO 16) |
+| Starfish, J3 | pin 1 (PB17) | pin 2 (PB16); its firmware gives apps no UART yet |
+
+Everybody only pulls the wire back low, so badges with other voltages can share it. 4.7 kilohm to the
+Tanmatsu's 3.3 V (CATT row 1 or 7) pulls it up. 1 kilohm in each line to a badge, both ways.
+
+Proposal for the stand: a little board behind the Tanmatsu's hole with one plug for CATT (out, back,
+ground, and 3.3 V only for the resistor), and for each badge a 3-pin plug that fits one way only. One USB
+charger with a lead to each badge. So at an event: plug in the power, put the Tanmatsu in. To measure
+first: how CATT sits behind the case, and whether a plug can find its way blind.
+Or over USB: one cable from the Tanmatsu's USB-A to a hub in the stand, no soldering at all. The messages
+can stay the same. Not tried: the Tanmatsu's host with the serial chips of the MCH2022 and SHA2017; the
+star needs its firmware to pass them on.
 
 ## How they could talk (not decided, nothing measured)
 

@@ -398,6 +398,14 @@ void badger_jump(void) {
     bored = 0, looked = -1;
     if (act == IDLE || act == WALK || act == SWIM || act == SHAKE || act == WAKE) start(CROUCH);
 }
+static void fall(int speed);
+void badger_leap(int dir) {
+    if (!here) return;
+    badger_stop();
+    face = dir, turned = dir * 256;
+    fall(dir * 420);
+    vy = -s * 800, squash = 300;
+}
 void badger_drop(int x) {
     here = true;
     X = x < 16 ? 16 : x > WORLD_W - 17 ? WORLD_W - 17 : x;
@@ -409,6 +417,10 @@ void badger_drop(int x) {
     order(NOTHING, 0, 0);
     start(AIR);
     set_mood(LOOK, 130);
+}
+void badger_enter(int x, int y) {
+    badger_drop(x);
+    Y = y;
 }
 void badger_reset(void) {
     here = hat_on = false, hat_up = 10, held = tempo = cheer = 0;

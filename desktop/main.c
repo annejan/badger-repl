@@ -15,6 +15,7 @@
 #include "conduct.h"
 #include "demo.h"
 #include "plat.h"
+#include "round.h"
 #include "sound.h"
 
 #define RATE 48000
@@ -131,6 +132,26 @@ int main(int argc, char** argv) {
             fprintf(f, "\n");
         }
         return fclose(f);
+    }
+    if (strcmp(what, "--bus") == 0 && argc > 4) {  // SECONDS out.raw out.s16 [TO FROM]...: with the other badges' programs, over two pipes to each. tools/all.sh
+        FILE *f = fopen(argv[3], "wb"), *to[4], *from[4];
+        int   others = 0;
+        if (f == NULL || (raw = fopen(argv[4], "wb")) == NULL) return 1;
+        for (int i = 5; i + 1 < argc && others < 4; i += 2, others++)
+            if ((to[others] = fopen(argv[i], "wb")) == NULL || (from[others] = fopen(argv[i + 1], "rb")) == NULL) return 1;
+        for (int n = 0; n < atof(argv[2]) * FPS; n++) {
+            one();
+            if (n % 2 == 0) fwrite(fb, sizeof(fb), 1, f);
+            uint8_t   tell[CONDUCT_MOST];
+            const int bytes = conduct(tell);
+            for (int i = 0; i < others; i++) fputc(bytes, to[i]), fwrite(tell, 1, (size_t)bytes, to[i]), fflush(to[i]);
+            for (int i = 0; i < others; i++)
+                for (int k = fgetc(from[i]); k > 0; k--) {
+                    const int in = fgetc(from[i]);
+                    plat_lock(), round_byte((uint8_t)in), plat_unlock();
+                }
+        }
+        return fclose(f) | fclose(raw);
     }
     if (strcmp(what, "--video") == 0 && argc > 4) {  // every other picture, rgb565, and the sound: tools/video.sh
         FILE* f = fopen(argv[3], "wb");

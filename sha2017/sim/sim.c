@@ -11,6 +11,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "line.h"
 #include "part.h"
 #include "plat.h"
 #include "wave.h"
@@ -205,6 +206,34 @@ static void save(const char* path, bool small) {
     fclose(f);
 }
 
+// With the others, over two pipes: 60 times a second. INK: 30 pictures a second of 296 x 128, LIGHTS: 24 bytes to each
+static int bus(char** a, FILE* sound) {
+    FILE *in = fopen(a[0], "rb"), *back = fopen(a[1], "wb"), *ink = fopen(a[2], "wb"), *lights = fopen(a[3], "wb");
+    if (!in || !back || !ink || !lights) return 1;
+    part_start();
+    event_t e;
+    words_line("sleep", &e), part_event(&e);
+    int ms = 0, heard_ms = 0;
+    for (; !part_resting(); ms += TICK_MS) part_tick((unsigned)ms), panel_tick();
+    ms += 20000;  // nobody leads over the cable any more
+    for (int n = 0, end = ms, more; (more = fgetc(in)) >= 0; n++) {
+        uint8_t reply[LINE_SIZE];
+        int     k = 0;
+        for (; more > 0; more--) {
+            part_wire((uint8_t)fgetc(in));
+            const int some = part_answer(reply);
+            if (some > 0) k = some;
+        }
+        fputc(k, back), fwrite(reply, 1, (size_t)k, back), fflush(back);
+        for (const int to = end + (n + 1) * 1000 / 60; ms < to; ms += TICK_MS) part_tick((unsigned)ms), panel_tick();
+        for (; heard_ms + FRAME_MS <= (n + 1) * 1000 / 60; heard_ms += FRAME_MS) motor_sound(sound);
+        if (n % 2) continue;
+        for (int y = 0; y < INK_H; y++)
+            for (int x = 0; x < INK_W; x++) fputc(bound(40 + 180 * seen(x, y)), ink);
+        fwrite(light, sizeof(light), 1, lights);
+    }
+    return fclose(ink) | fclose(lights) | (sound ? fclose(sound) : 0);
+}
 static void usage(void) {
     fprintf(stderr, "usage: sim [--script FILE] [--video FILE] [--sound FILE] [--shots FOLDER MS] [--ink FOLDER MS] [--seconds N] [--ink-is TIMES] [--quiet] [--ledger]\n"
                     "Without a script somebody touches it, and it plays alone. A script has lines of \"MS what is said\"; \"unplug\" pulls the cable.\n");
@@ -214,6 +243,7 @@ int main(int argc, char** argv) {
     const char *script = NULL, *video = NULL, *sound = NULL, *shots = NULL;
     int         every = 0, seconds = 0;
     bool        small = false, ledger = false;
+    if (argc > 6 && !strcmp(argv[1], "--bus")) return bus(argv + 2, fopen(argv[6], "wb"));  // TO FROM INK LIGHTS SOUND
     for (int i = 1; i < argc; i++) {
         const bool more = i + 1 < argc;
         if (!strcmp(argv[i], "--script") && more) script = argv[++i];

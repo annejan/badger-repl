@@ -11,7 +11,8 @@
 
 void story_init(void);              // the ground: takes a while
 void story_start(void);             // again from the start; then send_all()
-enum { HEARD_LAND = 1, HEARD_SLAM, HEARD_DROP, HEARD_FOUND, HEARD_BURP };  // as in ../../src/line.h
+enum { HEARD_LAND = 1, HEARD_SLAM, HEARD_DROP, HEARD_FOUND, HEARD_BURP, HEARD_TURN = 32 };  // as in ../../src/line.h
+int  story_state(void);              // LINE_WAITS, LINE_PLAYS or LINE_DONE, of its turn
 void story_event(int event);        // the Tanmatsu says that this happened there
 int  story_song(void);              // 0 to 3: what music it wants now, when nobody conducts
 void story_conductor(bool there);   // whether there is one: then it is the conductor who says when

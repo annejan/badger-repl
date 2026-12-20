@@ -16,6 +16,7 @@
 #include "play.h"
 #include "repl.h"
 #include "ride.h"
+#include "round.h"
 #include "score.h"
 #include "show.h"
 #include "snake.h"
@@ -59,28 +60,30 @@ static const struct {
     const char* line;
     float       rest;
     bool (*until)(void);
-    int song;  // without Python: she may have eaten the word
+    int  song;   // without Python: she may have eaten the word
+    bool round;  // only when there are other badges
 } film[] = {
-    {"import world, beat", 0.5f, NULL, 0},
-    {"world.hotel()", 2.5f, NULL, 0},
-    {"beat.song(1)", 1.5f, NULL, 0},
-    {"world.let_go()", 3, NULL, 0},
-    {"world.years()", 2, NULL, 0},
-    {"b = Badger()", 1, badger_resting, 0},
-    {"[b] * 3", 0.5f, fun_noticed, 0},  // and a mushroom
-    {"b.say('treasure?')", 3, NULL, 0},
-    {"beat.song(2)", 0.5f, NULL, 0},
-    {"b.dig()", 0, far_down, 0},
-    {"beat.stop()", 0, fun_waited, 0},
-    {"beat.song(3)", 1.5f, arrived, 0},
-    {"b.say('treasure!')", 4, NULL, 0},
-    {"import snake", 1, say_is_eaten, 0},  // she says hello to him, and then she is hungry
-    {"b.say('hello, snek')", 4, NULL, 0},
-    {"snake.burp()", 4, say_is_back, 0},
-    {"snake.feed('MADE OF CODE SINCE 2017')", 7, NULL, 0},
-    {"snake.friend()", 18, snake_rides, 1},  // the first badge wakes up
-    {"world.dimensions(3)", 0, flown, 3},
-    {"world.the_end()", 0, the_end, 0},
+    {"import world, beat", 0.5f, NULL, 0, false},
+    {"world.hotel()", 2.5f, NULL, 0, false},
+    {"beat.song(1)", 1.5f, NULL, 0, false},
+    {"world.let_go()", 3, NULL, 0, false},
+    {"world.years()", 2, NULL, 0, false},
+    {"b = Badger()", 1, badger_resting, 0, false},
+    {"[b] * 3", 0.5f, fun_noticed, 0, false},  // and a mushroom
+    {"b.say('treasure?')", 3, NULL, 0, false},
+    {"beat.song(2)", 0.5f, NULL, 0, false},
+    {"b.dig()", 0, far_down, 0, false},
+    {"beat.stop()", 0, fun_waited, 0, false},
+    {"beat.song(3)", 1.5f, arrived, 0, false},
+    {"b.say('treasure!')", 4, NULL, 0, false},
+    {"b.visit()", 1, round_back, 0, true},
+    {"import snake", 1, say_is_eaten, 0, false},  // she says hello to him, and then she is hungry
+    {"b.say('hello, snek')", 4, NULL, 0, false},
+    {"snake.burp()", 4, say_is_back, 0, false},
+    {"snake.feed('MADE OF CODE SINCE 2017')", 7, NULL, 0, false},
+    {"snake.friend()", 18, snake_rides, 1, false},  // the first badge wakes up
+    {"world.dimensions(3)", 0, flown, 3, false},
+    {"world.the_end()", 0, the_end, 0, false},
 };
 #define LINES ((int)(sizeof(film) / sizeof(film[0])))
 
@@ -105,6 +108,7 @@ static void film_start(void) {
     goal = camera16 = 0;
     space_reset();
     play_reset();
+    round_reset();
     finale_reset();
     repl_reset();
 }
@@ -220,6 +224,7 @@ static void film_step(void) {
     }
     if (!term_ready() || repl_busy()) return;
     if (letter == 0 && at > 0 && film[at - 1].until != NULL && waited < PATIENCE) {
+        if (film[at - 1].round) waited = 0;  // round.c has its own patience
         waited = film[at - 1].until() ? PATIENCE : waited + 1;
         return;
     }
@@ -227,6 +232,7 @@ static void film_step(void) {
         rest--;
         return;
     }
+    if (letter == 0 && at < LINES && film[at].round && !round_there(LINE_MCH2022) && !round_there(LINE_SHA2017) && !round_there(LINE_STAR)) at++;
     if (at == LINES && ended) {  // from his dark television to a dark screen
         film_start();
         return;
@@ -299,6 +305,7 @@ void demo_frame(uint16_t* screen) {
         show_step();
         play_step(camera);
         score_step();
+        round_step();
         cave_wake(snake_rides() && camera + SCREEN_H == WORLD_H);
     }
     wake_step(camera);

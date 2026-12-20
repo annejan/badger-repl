@@ -9,5 +9,5 @@
 
 #include "line.h"
 
-#define CONDUCT_MOST (4 * LINE_SIZE)
+#define CONDUCT_MOST (5 * LINE_SIZE)
 int conduct(uint8_t to[CONDUCT_MOST]);  // once a frame, on the main thread, no lock held: so many bytes to send

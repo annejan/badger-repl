@@ -40,6 +40,7 @@
 #include "esp_rom_gpio.h"
 #include "soc/gpio_sig_map.h"
 #include "plat.h"
+#include "round.h"
 #include "sound.h"
 #include "tpk_audio.h"
 #include "tpk_audio_ring.h"
@@ -59,6 +60,9 @@ static char const TAG[] = "badger";
 // D2 and D6: tanmatsu_hardware.h of badge-bsp has them, but does not give them away.
 #define WIRE_PIN    5
 #define WIRE_PIN_TOO 4
+// D4, the second row from below on the left: what the other badges answer. They share that wire and only
+// pull it low; 4.7 kilohm to 3.3 V pulls it up, ours inside is too weak for more than a hand of cable
+#define WIRE_BACK    12
 #define VOLUME   40  // at the start; tpk_audio's own is 100, which wakes people up
 
 // The BSP owns the SD card. A card that was busy in the launcher a moment ago
@@ -324,11 +328,12 @@ void app_main(void) {
     const int64_t  start_us   = beat_us;
     bool           profiling  = profile;
 
-    // The other badges: one wire, only outwards
+    // The other badges: one wire to all of them, and one back
     const uart_config_t to_them = {.baud_rate = LINE_BAUD, .data_bits = UART_DATA_8_BITS, .parity = UART_PARITY_DISABLE, .stop_bits = UART_STOP_BITS_1, .source_clk = UART_SCLK_DEFAULT};
     const bool wire = uart_driver_install(WIRE, 256, 512, 0, NULL, 0) == ESP_OK && uart_param_config(WIRE, &to_them) == ESP_OK &&
-                      uart_set_pin(WIRE, WIRE_PIN, UART_PIN_NO_CHANGE, UART_PIN_NO_CHANGE, UART_PIN_NO_CHANGE) == ESP_OK;
+                      uart_set_pin(WIRE, WIRE_PIN, WIRE_BACK, UART_PIN_NO_CHANGE, UART_PIN_NO_CHANGE) == ESP_OK;
     if (!wire) ESP_LOGW(TAG, "No wire to the other badges");
+    gpio_set_pull_mode(WIRE_BACK, GPIO_PULLUP_ONLY);
     const gpio_config_t too = {.pin_bit_mask = BIT64(WIRE_PIN_TOO), .mode = GPIO_MODE_OUTPUT};  // this makes it a GPIO first
     if (wire && gpio_config(&too) == ESP_OK) esp_rom_gpio_connect_out_signal(WIRE_PIN_TOO, UART1_TXD_PAD_OUT_IDX, false, false);
 
@@ -369,6 +374,13 @@ void app_main(void) {
         sound_mix(sound, (int)frames, (int)rate);
         sound_us += esp_timer_get_time() - t0;
         tpk_audio_ring_write(sound, frames);
+        uint8_t   told[64];
+        const int back = wire ? uart_read_bytes(WIRE, told, sizeof(told), 0) : 0;
+        if (back > 0) {
+            plat_lock();
+            for (int i = 0; i < back; i++) round_byte(told[i]);
+            plat_unlock();
+        }
         uint8_t   tell[CONDUCT_MOST];
         const int bytes = conduct(tell);
         if (wire && bytes > 0) uart_write_bytes(WIRE, tell, (size_t)bytes);  // it waits in a buffer: 0.5 ms for a message

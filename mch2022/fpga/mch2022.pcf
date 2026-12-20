@@ -28,8 +28,8 @@ set_io -pullup yes pmod[2] 4
 set_io -pullup yes pmod[3] 2
 set_io -pullup yes pmod[4] 44
 set_io -pullup yes pmod[5] 45
-set_io -pullup yes pmod[6] 3
-set_io -pullup yes pmod[7] 46
+set_io -pullup yes back[0] 3
+set_io -pullup yes back[1] 46
 set_io led[0] 39
 set_io led[1] 40
 set_io led[2] 41

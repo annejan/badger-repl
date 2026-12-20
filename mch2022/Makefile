@@ -4,10 +4,10 @@
 OSS      ?= $(HOME)/.local/opt/oss-cad-suite/bin
 B        ?= $(CURDIR)/build
 SEEDS    := $(or $(SEEDS),1 2 3 4)
-V        := fpga/top.v fpga/spi.v fpga/ear.v fpga/ground.v fpga/rule.v fpga/lcd.v fpga/led.v
+V        := fpga/top.v fpga/spi.v fpga/ear.v fpga/mouth.v fpga/ground.v fpga/rule.v fpga/lcd.v fpga/led.v
 CFLAGS   ?= -O2 -Wall -Wextra
 SHELL    := /bin/bash -o pipefail
-OURS     := model/film.c model/fpga.c common/story.c common/send.c common/noise.c ../src/grains.c ../src/badger.c ../src/sound.c ../src/song.c
+OURS     := model/film.c model/fpga.c common/story.c common/send.c common/noise.c ../src/grains.c ../src/badger.c ../src/line.c ../src/sound.c ../src/song.c
 # story.c has the beat that all follow; the synthesizer's own has another name here
 MUSIC    := -Dsound_beat=music_beat -Dsound_step=music_step -Dsound_bar=music_bar
 # Where in the film the test looks, and how many pictures it compares there
@@ -35,8 +35,11 @@ $(B)/fpga.o: model/fpga.c model/fpga.h common/fpga_wire.h
 $(B)/bench: sim/bench.cpp sim/board.v sim/cells.v $(V) $(B)/fpga.o $(B)/lcd.hex
 	$(OSS)/verilator -Wall --cc --exe --build -j 4 -O3 --x-initial unique --top-module board --Mdir $(B)/sim -CFLAGS "-O2 -std=c++17" -o ../bench \
 		$(addprefix $(CURDIR)/,sim/board.v sim/cells.v $(V) sim/bench.cpp) $(B)/fpga.o > $(B)/verilator.log || { cat $(B)/verilator.log; exit 1; }
-test: lint
+test: lint $(B)/mouth.ok
 	$(MAKE) -j 8 $(PLACES:%=$(B)/place%.ok)
+$(B)/mouth.ok: sim/mouth.v fpga/mouth.v fpga/ear.v
+	mkdir -p $(B) && $(OSS)/iverilog -g2012 -o $(B)/mouth $^ && $(OSS)/vvp $(B)/mouth
+	touch $@
 $(B)/place%.ok: $(B)/bench $(B)/wire.bin
 	cd $(B) && ./bench wire.bin $* $(PICTURES) --ppm 10 place$*.ppm && touch $@
 

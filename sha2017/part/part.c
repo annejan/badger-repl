@@ -829,6 +829,7 @@ static void play_alone(void) {
 
 // The wire. It never starts a thing that is not over, and it never ends one
 static line_t wire;
+static bool   turns, mine, over, was_all;  // it goes from badge to badge; it is her turn; it was
 static void   wire_beat(void) {
     double    at;
     const int b = line_now(&wire, now / 1000., &at) == LINE_MUSIC ? (int)at & 3 : -1;
@@ -842,11 +843,23 @@ static void   wire_beat(void) {
 void part_wire(uint8_t byte) {
     const int event = line_byte(&wire, byte, now / 1000.);
     if (event == 0) return;
+    if (event >= LINE_TURN_OF && event < LINE_ANSWERED) {  // he goes from badge to badge, and somebody hears that she answers
+        turns = wire.known >> LINE_SHA2017 & 1, mine = turns && event == LINE_TURN_OF + LINE_SHA2017, over = false;
+        if (mine && !leads()) play_alone();
+        if (was_all && event == LINE_TURN_OF + LINE_TANMATSU && !leads() && playing < 0) to_sleep = true, resting = false;  // the next round: a fossil again
+        was_all = event == LINE_TURN_OF + LINE_ALL;
+        return;
+    }
     if (event == LINE_SLAM || event == LINE_DROP) {
         for (int i = 0; i < LEDS; i++) kick(i, WHITE, 0.6f);
         buzz(0, 120);
-        if (part_resting() && !leads()) play_alone();  // that woke her up
+        if (part_resting() && !leads() && !turns) play_alone();  // that woke her up
     } else if (event == LINE_LAND || event == LINE_FOUND) kick((int)(now / 7 % LEDS), GOLD, 0.5f);
+}
+int part_answer(uint8_t to[LINE_SIZE]) {
+    if (mine && playing < 0 && part_resting()) mine = false, over = true;
+    wire.state = mine ? LINE_PLAYS : over ? LINE_DONE : LINE_WAITS;
+    return line_reply(&wire, LINE_SHA2017, to);
 }
 void part_event(const event_t* e) {
     if (e->word == W_HELLO) {
@@ -861,6 +874,7 @@ void part_event(const event_t* e) {
     happens(e);
 }
 void part_touch(void) {
+    line_report(&wire, LINE_TOUCHED, 0);
     if (playing >= 0) return;
     if (leads()) kick((int)(now / 7 % LEDS), CANDLE, 0.8f);
     else play_alone();
@@ -880,7 +894,7 @@ bool part_pad(int to) {
 void part_start(void) {
     scene = NOTHING, step = 0, playing = -1;
     known = resting = brought = to_sleep = to_fall = to_land = to_keep = to_snek = to_burrow = to_card = living = led = false;
-    memset(&wire, 0, sizeof(wire)), beat_was = -1, pads = 0, digs = typeds = olds = 0, resume = now;
+    memset(&wire, 0, sizeof(wire)), turns = mine = over = was_all = false, beat_was = -1, pads = 0, digs = typeds = olds = 0, resume = now;
     memset(lamp, 0, sizeof(lamp)), lamps(OFF, 0), hush();
     burrow_make(), flow_start(was);  // they take their memory now: if it is not there, one sees that at the start
     say("ready");

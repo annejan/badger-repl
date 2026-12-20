@@ -12,6 +12,7 @@
 #include "py/obj.h"
 #include "py/runtime.h"
 #include "repl.h"
+#include "round.h"
 
 const mp_obj_type_t badger_type;
 static const mp_obj_base_t the_badger = {&badger_type};
@@ -139,6 +140,22 @@ static mp_obj_t badger_hat_(size_t n, const mp_obj_t* a) {  // hat([True or Fals
 }
 static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(badger_hat_obj, 1, 2, badger_hat_);
 
+static mp_obj_t badger_visit_(size_t n, const mp_obj_t* a) {  // visit([2022 or 2017 or 2027]): into the other badges. Which are there
+    repl_guard("visit");
+    static const int year[] = {[LINE_MCH2022] = 2022, [LINE_SHA2017] = 2017, [LINE_STAR] = 2027};
+    const int        to = n > 1 ? number(a[1]) : 0;
+    mp_obj_t         there = mp_obj_new_list(0, NULL);
+    for (int w = LINE_MCH2022; w <= LINE_STAR; w++) {
+        if (to != 0 && to != year[w]) continue;
+        plat_lock();
+        const int is = round_visit(w);
+        plat_unlock();
+        if (is > 0) mp_obj_list_append(there, MP_OBJ_NEW_SMALL_INT(year[w]));
+    }
+    return there;
+}
+static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(badger_visit_obj, 1, 2, badger_visit_);
+
 static const mp_rom_map_elem_t badger_locals_table[] = {
     {MP_ROM_QSTR(MP_QSTR_left), MP_ROM_PTR(&badger_left_obj)},
     {MP_ROM_QSTR(MP_QSTR_right), MP_ROM_PTR(&badger_right_obj)},
@@ -147,6 +164,7 @@ static const mp_rom_map_elem_t badger_locals_table[] = {
     {MP_ROM_QSTR(MP_QSTR_stop), MP_ROM_PTR(&badger_stop_obj)},
     {MP_ROM_QSTR(MP_QSTR_say), MP_ROM_PTR(&badger_say_obj)},
     {MP_ROM_QSTR(MP_QSTR_hat), MP_ROM_PTR(&badger_hat_obj)},
+    {MP_ROM_QSTR(MP_QSTR_visit), MP_ROM_PTR(&badger_visit_obj)},
 };
 static MP_DEFINE_CONST_DICT(badger_locals, badger_locals_table);
 MP_DEFINE_CONST_OBJ_TYPE(badger_type, MP_QSTR_Badger, MP_TYPE_FLAG_NONE, make_new, badger_make, print, badger_print, attr, badger_attr, locals_dict, &badger_locals);
