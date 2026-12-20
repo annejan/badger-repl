@@ -32,6 +32,12 @@ the human.
   version we have now .. needs more bespoke animation .. also . .what is this
   thing it has in its mouth . . a cellphone?" (his nose, when he sniffs)
 
+- "don't forget to put in just a Weeble referential mushroom somewhere"
+  (Weebl's badgers: badger, badger, ... mushroom, ... a snake). **To do**, after the
+  digging, the ending and the 3D are merged: one fly agaric, drawn by us, small,
+  in the grass at the top; he notices it. Just one, and nobody explains it.
+  Not his drawing, not his tune. badge.rs has one too.
+
 ## When and where
 
 **Hacker Hotel 2027: 19 to 21 February 2027**, Hotel Zuiderduin, Egmond aan Zee
