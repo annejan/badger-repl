@@ -18,11 +18,25 @@ the human.
   things"
 - "so Tanmatsu ... and other badges there"
 - "let's do a selection of badges ... but SHA and MCH must be in the selection"
+- "also HackerHotel2027", "we can release the demo there", "gives us a nice
+  deadline of Februari"
+
+## When and where
+
+**Hacker Hotel 2027: 19 to 21 February 2027**, Hotel Zuiderduin, Egmond aan Zee
+(hackerhotel.nl, read 2026-12-20). The release is there: not in August.
+
+**The call for participation closes on 31 December 2026 at 23:59**, "no late
+submissions will be accepted": https://pretalx.hackerhotel.nl/2027/ . A slot
+for the demo (a talk, a show, a table with badges) has to be asked for before
+that. The human submits it; write them a proposal early.
+
+The birthday itself is in August 2027: the same demo can play again then.
 
 ## The idea
 
-A birthday demo for ten years of badge.team, August 2027. Real badges lie on a
-table, next to each other. The Tanmatsu leads.
+A demo for ten years of badge.team. Real badges lie on a table, next to each
+other. The Tanmatsu leads.
 
 1. A black screen and a prompt. MicroPython lines get typed, and they really
    run: `>>> world.fill(world.dirt)`, `>>> b = Badger()`, `>>> b.dig()`. The
@@ -56,16 +70,22 @@ said there.
 | SHA2017 | e-ink (check: 296x128, grey), ESP32 | MicroPython (check which firmware it runs today) | yes: the human |
 | CampZone 2019 "I-Pane" | a matrix of bright RGB LEDs (check: 32x8), ESP32 | MicroPython | proposed |
 | Bornhack 2026 | 152x152 black, red and white e-paper, buzzer, nRF52840: no Wi-Fi, but USB and BLE | CircuitPython | proposed |
+| **Hackerhotel 2027** | a starfish with 314 LEDs, four buttons, an infrared LED and receiver, USB; a CH643Q, no Wi-Fi (`~/Projects/hackerhotel2027-hardware`, d4e221e, prototype 1) | firmware in C | yes: the human |
 | Hackerhotel 2024 | 296x128 e-paper with red, a row of telegraph LEDs, ESP32-C6 | C | maybe |
 
-Five is enough: each must do something no other can. The human decides, and
+The starfish is the guest of honour: everybody at the release has one round the
+neck. So: what does it do when a badger comes near? It has infrared, which
+needs no pairing. Is it still a surprise for the visitors? Its design is
+public on GitHub, but ask the human before anything about it is shown.
+
+Five or six is enough: each must do something no other can. The human decides, and
 mostly by which ones still work and are within reach.
 
 ## Open questions for the human
 
 1. Which badges do you have here that still start? Only those can be tested.
-2. A table at an event, or one person at home? It decides how they find each
-   other.
+2. At Hacker Hotel: a table where people walk by, a show on a stage, or both?
+   And does everybody's own starfish take part?
 3. Must it also be good with the Tanmatsu alone? (Proposed: yes. The other
    badges make it better, nothing needs them.)
 
@@ -75,6 +95,8 @@ mostly by which ones still work and are within reach.
   in at x, going down", "beat 17", "this line was typed". The badges run their
   own world; only events travel, never pictures. Check: can an app on the
   Tanmatsu be an access point through the C6's stock firmware?
+- Infrared: the starfish sends and receives. Check: which other badge, or which
+  small add-on, can speak it. Disobey 2019 has it, says its page.
 - USB: the Tanmatsu is a host. The ESP32 badges are serial ports with a
   MicroPython prompt: one can type to them, without installing anything.
   Check: a driver for their USB serial chips, power for more than one, a hub.
