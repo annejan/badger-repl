@@ -54,8 +54,8 @@ void kite_picture(kite_t* k, double t, double dt, uint8_t packet[KITE_PACKET]) {
     to = colour(to, 84 + hit / 6, 0, 104 + hit / 5);       // 29: the cloth
     to = colour(to, 120 + hit / 8, 40, 96);                // 31: between the hatches
     to = put(to, (90 + hit / 4) >> 3, 1);                  // 33: the blue of a curl's edge
-    to = put(to, 58 + hit / 12, 1);                        // 34: the sky's red and blue, at the top
-    put(to, 70 + hit / 10, 1);                             // 35
+    to = put(to, 40 + hit / 12, 1);                        // 34: the sky's red and blue, at the top: as dark as the board around it
+    put(to, 46 + hit / 10, 1);                             // 35
     // From its lowest corner (114, 76) to the two, who are below the screen at the right; the tail from (38, 76).
     const float ax = (float)(kx + 56 * c - 24 * s), ay = (float)(ky + 56 * s + 24 * c);
     const float bx = (float)(kx - 20 * c - 24 * s), by = (float)(ky - 20 * s + 24 * c);

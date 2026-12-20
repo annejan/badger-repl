@@ -8,8 +8,8 @@ The ESP32 sends 1317 bytes for each picture: the wind, the line, the tail and th
 **State, 2026-12-20: it works on a real badge**, one with its factory firmware 1.0 (ESP-IDF 4.4.1).
 The test card was right the first time, then the app: 79 pictures a second sent, 1.13 ms each,
 0 without an answer after the first seconds. Its old bootloader starts our app of ESP-IDF 6.0.2.
-Open: on the photos the purple sky is blue and the gold is yellow. The panel shows little of a dim
-red (see the left half of the test card), or the camera does. HOME was not tried yet.
+HOME goes back to the launcher. The sky is purple to the eye; a photo makes it blue. The human asked
+for a darker one, to match the board: done the same day in `common/kite.c`.
 
 | Folder | What |
 |---|---|
