@@ -144,6 +144,13 @@ int main(int argc, char** argv) {
             if (e.type == SDL_TEXTINPUT)
                 for (const char* c = e.text.text; *c; c++)
                     if (*c > 0) demo_key(*c);
+            if (e.type == SDL_KEYUP) {
+                const SDL_Keycode up = e.key.keysym.sym;
+                if (up == SDLK_LEFT) demo_key(KEY_LEFT + KEY_LET_GO);
+                if (up == SDLK_RIGHT) demo_key(KEY_RIGHT + KEY_LET_GO);
+                if (up == SDLK_UP) demo_key(KEY_UP + KEY_LET_GO);
+                if (up == SDLK_DOWN) demo_key(KEY_DOWN + KEY_LET_GO);
+            }
             if (e.type != SDL_KEYDOWN) continue;
             const SDL_Keycode k = e.key.keysym.sym;
             if (k == SDLK_ESCAPE) return 0;

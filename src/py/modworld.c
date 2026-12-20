@@ -9,6 +9,7 @@
 #include "py/obj.h"
 #include "py/runtime.h"
 #include "repl.h"
+#include "ride.h"
 #include "space.h"
 
 // The lock is not fair: a loop that takes it again and again would stop the picture
@@ -75,15 +76,17 @@ static mp_obj_t world_look(mp_obj_t y) {  // look(row): the camera goes there
 }
 static MP_DEFINE_CONST_FUN_OBJ_1(world_look_obj, world_look);
 
-static mp_obj_t world_years(size_t n, const mp_obj_t* a) {  // years([n]): the layers of the last n years; all
-    repl_guard("years");
-    const int back = n > 0 ? number(a[0]) : 10;
+static void years(int back) {
     for (int part = 0, more = true; more; part++) {  // not all at once: the picture goes on
         plat_lock();
         more = history_fill(back, part);
         let_go();
         repl_pending();  // Ctrl-C
     }
+}
+static mp_obj_t world_years(size_t n, const mp_obj_t* a) {  // years([n]): the layers of the last n years; all
+    repl_guard("years");
+    years(n > 0 ? number(a[0]) : 10);
     return mp_const_none;
 }
 static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(world_years_obj, 0, 1, world_years);
@@ -118,6 +121,47 @@ static mp_obj_t world_dimensions(size_t n, const mp_obj_t* a) {  // dimensions([
 }
 static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(world_dimensions_obj, 0, 1, world_dimensions);
 
+static mp_obj_t world_ride(void) {  // on the hoverboard, with the arrows
+    repl_guard("ride");
+    plat_lock();
+    int air = 0;  // without a ground there is nothing to ride through
+    for (int y = GROUND + 20; y < WORLD_H; y += 16)
+        for (int x = 120; x < 280; x += 16) air += grains_at(x, y) == G_AIR;
+    const bool empty = air > (WORLD_H - GROUND) / 16 * 10 * 2 / 3;
+    let_go();
+    if (empty) years(10);
+    plat_lock();
+    space_ride();
+    let_go();
+    return mp_const_none;
+}
+static MP_DEFINE_CONST_FUN_OBJ_0(world_ride_obj, world_ride);
+
+// world.score and world.best are not in the table: they change
+void world_attr(mp_obj_t self, qstr name, mp_obj_t* dest);  // MicroPython's own table knows it
+void world_attr(mp_obj_t self, qstr name, mp_obj_t* dest) {
+    (void)self;
+    const bool is_score = name == MP_QSTR_score;
+    if (!is_score && name != MP_QSTR_best) return;
+    if (dest[0] == MP_OBJ_NULL) {  // somebody asks
+        if (is_score) repl_guard("score");
+        plat_lock();
+        const int n = is_score ? ride_score() : ride_best();
+        let_go();
+        dest[0] = mp_obj_new_int(n);
+        return;
+    }
+    if (dest[1] == MP_OBJ_NULL) return;  // del
+    if (!is_score) mp_raise_ValueError(MP_ERROR_TEXT("for that one you must ride"));
+    repl_guard("score");
+    const int to = number(dest[1]);
+    plat_lock();
+    const char* say = ride_cheat(to);
+    let_go();
+    dest[0] = MP_OBJ_NULL;
+    mp_printf(&mp_plat_print, "%s\n", say);
+}
+
 static const mp_rom_map_elem_t world_globals_table[] = {
     {MP_ROM_QSTR(MP_QSTR___name__), MP_ROM_QSTR(MP_QSTR_world)},
     {MP_ROM_QSTR(MP_QSTR_fill), MP_ROM_PTR(&world_fill_obj)},
@@ -128,6 +172,7 @@ static const mp_rom_map_elem_t world_globals_table[] = {
     {MP_ROM_QSTR(MP_QSTR_hotel), MP_ROM_PTR(&world_hotel_obj)},
     {MP_ROM_QSTR(MP_QSTR_let_go), MP_ROM_PTR(&world_let_go_obj)},
     {MP_ROM_QSTR(MP_QSTR_dimensions), MP_ROM_PTR(&world_dimensions_obj)},
+    {MP_ROM_QSTR(MP_QSTR_ride), MP_ROM_PTR(&world_ride_obj)},
     {MP_ROM_QSTR(MP_QSTR_neon), MP_ROM_INT(G_NEON)},
     {MP_ROM_QSTR(MP_QSTR_W), MP_ROM_INT(WORLD_W)},
     {MP_ROM_QSTR(MP_QSTR_H), MP_ROM_INT(WORLD_H)},
@@ -144,3 +189,4 @@ static const mp_rom_map_elem_t world_globals_table[] = {
 static MP_DEFINE_CONST_DICT(world_globals, world_globals_table);
 const mp_obj_module_t world_module = {.base = {&mp_type_module}, .globals = (mp_obj_dict_t*)&world_globals};
 MP_REGISTER_MODULE(MP_QSTR_world, world_module);
+MP_REGISTER_MODULE_DELEGATION(world_module, world_attr);

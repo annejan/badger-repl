@@ -31,7 +31,7 @@ static atomic_bool waiting, busy, reset;
 
 static bool eaten[32], asked;  // asked: he wanted to leave once already
 static int  missed, last;      // words that do not work: one that was asked for, one that went last
-static const char* const words[] = {"fill", "blob", "gravity", "years", "look", "Badger", "dig", "left", "right", "stop", "jump", "say", "hat", "hotel", "let_go", "dimensions", "play", "tempo", "song", "swing", "filter"};
+static const char* const words[] = {"fill", "blob", "gravity", "years", "look", "Badger", "dig", "left", "right", "stop", "jump", "say", "hat", "hotel", "let_go", "dimensions", "play", "tempo", "song", "swing", "filter", "ride", "score"};
 #define WORDS ((int)(sizeof(words) / sizeof(words[0])))
 void repl_break(const char* word) {
     for (int i = 0; i < WORDS; i++)
