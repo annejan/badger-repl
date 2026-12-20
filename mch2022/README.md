@@ -5,7 +5,11 @@ them comes alive: the curls of the engraving are wind. The FPGA computes every
 pixel while it is sent, without a picture memory, 70 times a second with the panel.
 The ESP32 sends 1317 bytes for each picture: the wind, the line, the tail and the beat.
 
-**State, 2026-12-20: it works in the simulation. It was never on a badge.**
+**State, 2026-12-20: it works on a real badge**, one with its factory firmware 1.0 (ESP-IDF 4.4.1).
+The test card was right the first time, then the app: 79 pictures a second sent, 1.13 ms each,
+0 without an answer after the first seconds. Its old bootloader starts our app of ESP-IDF 6.0.2.
+Open: on the photos the purple sky is blue and the gold is yellow. The panel shows little of a dim
+red (see the left half of the test card), or the camera does. HOME was not tried yet.
 
 | Folder | What |
 |---|---|
@@ -81,7 +85,15 @@ Remove it: in the launcher's list of apps, as any app.
 
 **With USB, only if the card is no option:** unplug the Tanmatsu and look first:
 `lsusb -d 16d0:0f9a` must show **one** line, and it must say "MCH2022 badge". If it says "Tanmatsu", stop.
-Then, with badgeteam/mch2022-tools: `python3 app_push.py build/card/kite-app.bin kite Kite 1 --run`.
+Then, with badgeteam/mch2022-tools:
+
+- Only the FPGA, the test card, nothing is written: `python3 fpga.py app/main/kite.bin`.
+- Factory firmware 1.0: `cd fsoverbus; python3 webusb_push.py kite PATH/kite.bin --run`, and
+  `webusb_rm.py` takes it off again. The tools one folder up ask for a newer launcher: it says
+  "Invalid mode 0x03", which does no harm; reset it.
+- A newer launcher (not tried): `python3 app_push.py build/card/kite-app.bin kite Kite 1 --run`.
+
+All of this was done on 2026-12-20 with the first two. It is the quickest way.
 Never `idf.py flash`: that writes over the launcher.
 
 ## Whose it is

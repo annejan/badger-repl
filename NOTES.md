@@ -403,3 +403,7 @@ One bullet each: what, the source, "Badge: yes/no", "Belongs: <file>".
 - The Tanmatsu in its case (Nicolai-Electronics/tanmatsu-mechanical, release 6) is
   120 x 135 x 17.5 mm. Source: the measures of `case.amf`; the points in the STEP
   file give more, do not use those. Badge: no. Belongs: `references/conventions.md`.
+- An MCH2022 badge with its factory firmware 1.0 knows only the older WebUSB protocol:
+  badgeteam/mch2022-tools `fsoverbus/` (and `fpga.py`), not `app_push.py` ("Invalid mode
+  0x03"). Its bootloader of ESP-IDF 4.4.1 starts an app of 6.0.2. Source: `mch2022/README.md`.
+  Badge: yes (MCH2022). Belongs: `references/conventions.md`.
