@@ -175,7 +175,20 @@ mostly by which ones still work and are within reach.
 Hacker Hotel 2027, on one board or in a printed holder.** The human has them.
 The others in the table are for later, if at all.
 
-## The holder (proposed, not yet agreed)
+## The holder
+
+**Asked for by the human on 2026-12-20**: a "substrate" made in SolidCraft, for the
+bare SHA2017 and MCH2022 boards and the starfish, "and stick the tanmatsu in". It
+is in `mount/` (README there): three printed layers, 214 x 378 x 14 mm, two feet.
+Built and checked as solids; **not printed, and no real board was tried in it**.
+The plan's places are at the top of `mount/ground.py` (`TANMATSU`, `MCH`, `SHA`,
+`STAR`), in mm: from them comes the way from screen to screen.
+
+The starfish hangs on a small part of its own, because the human may mount it in
+another way: Meneerhenk makes a case for it. That case was not found online; the
+human can ask for it. (nullislandspace/hackerhotel2027-stand is another thing.)
+
+The thoughts before that:
 
 One object, so every badge has a fixed place. That makes things simple:
 
@@ -387,3 +400,6 @@ One bullet each: what, the source, "Badge: yes/no", "Belongs: <file>".
   and wait until Python is ready before each step: two runs of the same program
   differ when the sound and Python race. Source: `test/play.c film`. Badge: no.
   Belongs: toolchain.md.
+- The Tanmatsu in its case (Nicolai-Electronics/tanmatsu-mechanical, release 6) is
+  120 x 135 x 17.5 mm. Source: the measures of `case.amf`; the points in the STEP
+  file give more, do not use those. Badge: no. Belongs: `references/conventions.md`.
