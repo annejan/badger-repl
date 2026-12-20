@@ -20,6 +20,7 @@ $(B)/sim: sim.c badger.c
 test: $(B)/badger.hhapp
 	cp -r $(FIRMWARE)/tools/emu $(B)/ 2>/dev/null; test -x $(B)/emu/build/hh27-emu
 	python3 $(FIRMWARE)/tools/app_test/emu_smoke.py $(B)/emu/build/hh27-emu $<
+	python3 wire_test.py $(FIRMWARE) $<
 clean:
 	rm -rf $(B)
 .PHONY: sim test clean

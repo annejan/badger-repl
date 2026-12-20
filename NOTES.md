@@ -295,7 +295,7 @@ The wires, with the way back:
 | Tanmatsu, CATT from below | row 2, left pin (pin 3, D4, GPIO 12) | row 4, both pins |
 | MCH2022, PMOD from above | rows 1 to 3, any pin (**row 4 is no longer for that**) | row 4, either pin |
 | SHA2017, X3 | pin 3 (GPIO 33) | pin 4 (GPIO 16) |
-| Starfish, J3 | pin 1 (PB17) | pin 2 (PB16); its firmware gives apps no UART yet |
+| Starfish, J3 | pin 1 (PB17) | pin 2 (PB16); needs app API 10, pull request #96 of its firmware (draft, 2026-12-20) |
 
 Everybody only pulls the wire back low, so badges with other voltages can share it. 4.7 kilohm to the
 Tanmatsu's 3.3 V (CATT row 1 or 7) pulls it up. 1 kilohm in each line to a badge, both ways.

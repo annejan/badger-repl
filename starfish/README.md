@@ -1,7 +1,7 @@
 # The starfish's part
 
 An app for the Hacker Hotel 2027 badge's own firmware (`apps/hhapp.h` there, API 9), so the badge
-stays what it is. 3 KB. Nothing about this badge becomes public before the human says so.
+stays what it is. Nothing about this badge becomes public before the human says so.
 
 - Waits: slow water, and now and then two eyes.
 - Music: a ring on each beat, and two of the arms in colour.
@@ -13,6 +13,7 @@ stays what it is. 3 KB. Nothing about this badge becomes public before the human
 
 `make`, `make sim`, `make test` (the firmware's RISC-V emulator). FIRMWARE= is its checkout.
 
-It never ran on a badge. **The app API has no UART yet** (`WIRE` in `badger.c`): on today's firmware
-it plays alone, with infrared and buttons. It needs two calls from the firmware, read a byte and
-write some, with the sending pin open drain.
+It never ran on a badge. **The wire needs app API 10**: badgeteam/hackerhotel2027-firmware#96, a draft
+until someone tried it on a badge. Built with that firmware (FIRMWARE=) the app uses the UART, 4 KB;
+`make test` then also plays the Tanmatsu on the wire (`wire_test.py`). Built with an older one it plays
+alone, with infrared and buttons.

@@ -8,13 +8,25 @@
 // No floats and no library: an app has neither.
 #include "hhapp.h"
 
-// ---- The wire. The app API has no UART yet: until then nothing comes in, and nothing goes out
-#ifndef WIRE
-static bool wire_read(uint8_t* byte) { return (void)byte, false; }
-static void wire_write(const uint8_t* bytes, int n) { (void)bytes, (void)n; }
-#else
+static const hh_api_t* hh;
+// ---- The wire
+#ifdef WIRE  // sim.c
 bool wire_read(uint8_t* byte);
 void wire_write(const uint8_t* bytes, int n);
+static void wire_open(void) {}
+#elif HH_API_VERSION >= 10  // J3: pin 1 in, pin 2 back, on the wire that all badges share
+static uint8_t wire_in[HH_UART_BUFFER(127)];
+static void wire_open(void) { hh->uart_open(115200, HH_UART_8N1 | HH_UART_OPEN_DRAIN, wire_in, sizeof(wire_in)); }
+static bool wire_read(uint8_t* byte) {
+    int n;
+    while ((n = hh->uart_read(byte, 1)) < 0) {}  // the CRC finds what is lost
+    return n > 0;
+}
+static void wire_write(const uint8_t* bytes, int n) { hh->uart_write(bytes, (unsigned)n); }
+#else  // a firmware without a UART for apps: infrared and buttons only
+static void wire_open(void) {}
+static bool wire_read(uint8_t* byte) { return (void)byte, false; }
+static void wire_write(const uint8_t* bytes, int n) { (void)bytes, (void)n; }
 #endif
 enum { START = 0xB5, BEAT = 1, QUIET, EVENT, TURN, ANSWER };          // as in ../src/line.h
 enum { SLAM = 2, DROP };
@@ -23,7 +35,6 @@ enum { WAITS, PLAYS, DONE };
 enum { TOUCHED = 1, FRIEND };
 #define HELLO 'B'  // our infrared packet: one byte, the colour of who sends it
 
-static const hh_api_t* hh;
 static uint32_t now, heard_at, beat_at, beat_ms, slam_at, turn_at, look_at;
 static bool     turned, conducted, music, slammed, greeted;
 static uint8_t  beats, turn, number, friends, state, kind, count, value;
@@ -224,6 +235,7 @@ static void tick(uint32_t elapsed) {
 }
 static void init(const hh_api_t* api) {
     hh = api, turn = TANMATSU;
+    wire_open();
     for (int i = 0; i < 4; i++) guest[i].on = false;
 }
 HH_APP(init, tick);
