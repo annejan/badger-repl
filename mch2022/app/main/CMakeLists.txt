@@ -7,4 +7,4 @@ idf_component_register(
 	EMBED_FILES "ground.bin"  # made by `make bitstream` in the folder above
 	PRIV_REQUIRES badge-bsp esp_driver_gpio esp_driver_spi esp_timer
 )
-target_compile_options(${COMPONENT_LIB} PRIVATE -O2 -Wall -Wextra -DOWN_GROUND)
+target_compile_options(${COMPONENT_LIB} PRIVATE -O2 -Wall -Wextra -DOWN_GROUND -ffp-contract=off)

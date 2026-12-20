@@ -454,6 +454,15 @@ One bullet each: what, the source, "Badge: yes/no", "Belongs: <file>".
   program use it, and compare pictures and memory bit for bit in verilator. The story was finished on the
   PC, and the hardware was right on the badge at the first start. Source: `mch2022/model/`,
   `mch2022/sim/bench.cpp`. Badge: yes (MCH2022). Belongs: `references/conventions.md`.
+- A desktop model only proves what it shares with the badge. On the MCH2022 the app gave the FPGA's
+  answer to the story with its first 18 bytes still on it; the film handed over the bare window. The film was
+  right, and on the badge the badger felt the world 36 pixels beside him: he stood on the letters and floated
+  over the gold. Now one function takes the whole answer in both. What found it: the same trace line (place,
+  and the grains under his feet) printed by both programs. Source: `mch2022/common/send.c`, `send_window`.
+  Badge: yes (MCH2022). Belongs: `references/unattended.md`.
+- `f(dice(6), dice(9))`: the order is the compiler's own, so the same seed gave another world on the badge
+  than on the PC. One dice for each statement, and `-ffp-contract=off`; then a checksum of the world is equal.
+  Source: `mch2022/common/story.c`, `src/history.c`. Badge: yes (MCH2022). Belongs: `references/conventions.md`.
 - An MCH2022 badge with its factory firmware 1.0 knows only the older WebUSB protocol:
   badgeteam/mch2022-tools `fsoverbus/` (and `fpga.py`), not `app_push.py` ("Invalid mode
   0x03"). Its bootloader of ESP-IDF 4.4.1 starts an app of 6.0.2. Source: `mch2022/README.md`.

@@ -195,7 +195,10 @@ static void ground(void) {
     }
     // 2022
     grass();
-    for (int i = 0; i < 11; i++) root((float)(8 + i * 30 + dice(14)), GROUND + 7, (float)(dice(100) - 50) / 90, 1.4f + (float)dice(20) / 10, 250 + dice(50));
+    for (int i = 0; i < 11; i++) {  // the dice one by one: in the arguments of a call each compiler has its own order
+        const int a = dice(14), b = dice(100), c = dice(20), d = dice(50);
+        root((float)(8 + i * 30 + a), GROUND + 7, (float)(b - 50) / 90, 1.4f + (float)c / 10, 250 + d);
+    }
     camp();
     fireplace();
     name("2022", 22, 194, 3, G_STONE), name("ZEEWOLDE", 190, 190, 1, G_BONE);
@@ -212,7 +215,9 @@ static void ground(void) {
     pocket(G_SAND, 226, 592, 66, 24, 96, -0.35f);
     for (int i = 0; i < 34; i++) {
         const int x = dice(300) + 10, r = 4 + dice(5);
-        if (!shaft(x, r + 4)) shell(x, 556 + dice(170), (float)r, (float)dice(6));
+        if (shaft(x, r + 4)) continue;
+        const int y = 556 + dice(170), turn = dice(6);
+        shell(x, y, (float)r, (float)turn);
     }
     fish(40, 636, 46, 1), fish(292, 664, 58, -1), fish(44, 704, 30, 1);
     anchor(64, 800, 0.5f);
@@ -261,7 +266,10 @@ void story_event(int event) {
 static void let_go(int left) {
     for (int y = 24; y < 66; y++)
         for (int x = 0; x < WORLD_W; x++)
-            if (grains_at(x, y) == G_NEON && rand_of(left) == 0) grains_put(rand_of(5) < 3 ? G_WATER : G_AIR, rand_of(8), x, y);
+            if (grains_at(x, y) == G_NEON && rand_of(left) == 0) {
+                const int kind = rand_of(5) < 3 ? G_WATER : G_AIR;
+                grains_put(kind, rand_of(8), x, y);
+            }
 }
 static void play(void) {
     int        x, y;

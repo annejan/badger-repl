@@ -295,7 +295,10 @@ static void cat(int x, int y, float turn) {
         line(BONE(0), 31 + 24 * cosf(a), 45 + 36 * sinf(a), 31 + 31 * cosf(a), 45 + 45 * sinf(a), 1);
     }
     oval(BONE(0), 31, 45, 24, 36), oval(STAIN(0), 31, 45, 22, 34);
-    for (int i = 0; i < 26; i++) box(STAIN(2), 11 + dice(8) + (i & 1) * 30, 24 + i * 5 / 3, 2 + dice(3), 1);
+    for (int i = 0; i < 26; i++) {
+        const int x = 11 + dice(8) + (i & 1) * 30, w = 2 + dice(3);
+        box(STAIN(2), x, 24 + i * 5 / 3, w, 1);
+    }
     oval(BONE(6), 31, 20, 10, 16), oval(BONE(0), 31, 21, 8, 14);  // the gate, and who stands in it
     disc(BONE(6), 31, 14, 2.5f), line(BONE(6), 31, 16, 30, 24, 2.5f), line(BONE(6), 30, 24, 33, 30, 1), line(BONE(6), 30, 24, 28, 31, 1), line(BONE(6), 29, 19, 35, 21, 1), disc(OTHER(2), 35, 20, 1.3f);
     static const spot_t body[] = {{20, 62}, {42, 62}, {49, 78}, {52, 95}, {48, 104}, {14, 104}, {10, 95}, {13, 78}};
@@ -514,7 +517,10 @@ static void grass(void) {
         grains_fill(G_AIR, x, GROUND, 1, top - GROUND);
         const int way = x < 200 ? 200 - x : x - 200;  // worn where everybody stands
         const int high = way < 14 ? 0 : way < 24 ? dice(3) : dice(6) == 0 ? 6 + dice(3) : 2 + dice(4);
-        for (int j = 0; j < high && top + 3 - j >= GROUND; j++) grains_put(G_WOOD, 12 + (j > high / 2 ? 2 + dice(2) : dice(2)), x + (high > 5 && j > high - 3 ? dice(3) - 1 : 0), top + 2 - j);
+        for (int j = 0; j < high && top + 3 - j >= GROUND; j++) {  // the dice one by one: in the arguments of a call each compiler has its own order
+            const int shade = 12 + (j > high / 2 ? 2 : 0) + dice(2), bend = high > 5 && j > high - 3 ? dice(3) - 1 : 0;
+            grains_put(G_WOOD, shade, x + bend, top + 2 - j);
+        }
     }
 }
 // One
@@ -564,7 +570,10 @@ bool history_fill(int back, int part) {
         // 2027: nothing in it is a fossil yet
         clear("2027", 40, 116, 3), clear("HACKER", 246, 110, 2), clear("HOTEL", 254, 128, 2);
         grass();
-        for (int i = 0; i < 13; i++) root((float)(10 + i * 31 + dice(14)), GROUND + 7, (float)(dice(100) - 50) / 90, 1.4f + (float)dice(20) / 10, 200 + dice(70));
+        for (int i = 0; i < 13; i++) {
+            const int a = dice(14), b = dice(100), c = dice(20), d = dice(70);
+            root((float)(10 + i * 31 + a), GROUND + 7, (float)(b - 50) / 90, 1.4f + (float)c / 10, 200 + d);
+        }
         mushroom();
         carve("2027", 40, 116, 3, G_STONE);
         carve("HACKER", 246, 110, 2, G_BONE), carve("HOTEL", 254, 128, 2, G_BONE);

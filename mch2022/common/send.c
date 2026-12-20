@@ -157,7 +157,8 @@ static void send_grains(int camera) {
     there = base;
     end();
 }
-void send_window(const uint8_t* window) {
+void send_window(const uint8_t* answer) {
+    const uint8_t* window = answer + 2 + HEARD;  // its id, a count and what it heard come first
     if (window_was_x < 0) return;
     quiet = true;
     for (int y = window_y > window_was_y ? window_y : window_was_y; y < window_y + WINDOW && y < window_was_y + WINDOW; y++) {

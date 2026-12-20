@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Anne Jan Brouwer
 // SPDX-License-Identifier: MIT
 // The whole thing without a badge: the same story, and the model in place of the FPGA.
-//   film FRAMES [--raw out.raw] [--wire out.bin] [--quiet] [--from N]
+//   film FRAMES [--raw out.raw] [--wire out.bin] [--quiet] [--from N] [--luck N] [--rounds N] [--keys N]
 // raw: RGB565 pictures of 320 x 240. wire: all transactions, with their length in 4 bytes
 // before each, and a length of 0 after each picture: for sim/bench.cpp.
 #include <math.h>
@@ -10,6 +10,7 @@
 #include <string.h>
 
 #include "../common/story.h"
+#include "badger.h"
 #include "grains.h"
 #include "fpga.h"
 #include "plat.h"
@@ -27,33 +28,50 @@ static void out(const uint8_t* b, size_t n) {
 }
 int main(int argc, char** argv) {
     const long frames = argc > 1 ? atol(argv[1]) : 600;
-    long       from = 0;
+    long       from = 0, rounds = 1, keys = 0, luck = 1, hangs = 0, hung = 0, rest_x = 0, rest_y = 0, at_x = 0, at_y = 0;
     bool       music = true;
     FILE*      raw   = NULL;
     for (int i = 2; i < argc; i++) {
         if (!strcmp(argv[i], "--quiet")) music = false;
         if (!strcmp(argv[i], "--raw") && i + 1 < argc) raw = fopen(argv[++i], "wb");
         if (!strcmp(argv[i], "--wire") && i + 1 < argc) wire = fopen(argv[++i], "wb");
+        if (!strcmp(argv[i], "--keys") && i + 1 < argc) keys = atol(argv[++i]);
+        if (!strcmp(argv[i], "--rounds") && i + 1 < argc) rounds = atol(argv[++i]);
+        if (!strcmp(argv[i], "--luck") && i + 1 < argc) luck = atol(argv[++i]);
         if (!strcmp(argv[i], "--from") && i + 1 < argc) from = atol(argv[++i]);
     }
-    model_init(&model);
+    srand((unsigned)luck);
+    model_init(&model), model.luck = (uint16_t)luck;  // other luck: the grains fall in another way
     story_init(), send_init(out), story_start(), send_all(0);
-    static uint8_t window[WINDOW * WINDOW / 2];
+    static uint8_t answer[ANSWER];
     for (long f = 0; f < frames; f++) {
         picture_t p;
+        if (keys && rand() % keys == 0) story_key();  // somebody plays with the buttons: once in so many pictures
         uint8_t   strip[15];
-        model_window(&model, window);
-        if (f > 0) send_window(window);
+        if (f > 0) send_window(answer);
         if (!story_step(music ? fmod(f / 69. * 124 / 60, 4) : -1, &p, strip)) {
-            printf("it is over after %ld pictures\n", f);
-            break;
+            printf("it is over after %ld pictures; he rested last at %ld, %ld\n", f, rest_x, rest_y);
+            if (--rounds <= 0) break;
+            story_start(), send_all(0);
+            continue;
         }
         send_picture(&p);
         if (f > 0) bytes += of_picture, most = of_picture > most ? of_picture : most;
         of_picture = 0;
         const uint32_t end = 0;
         if (wire) fwrite(&end, 4, 1, wire);
-        model_move(&model);
+        const uint8_t passes = model.reg[R_PASSES], early = passes ? 1 : 0;  // the badge reads while they still move
+        model.reg[R_PASSES] = early, model_move(&model), model_window(&model, answer + 2 + HEARD);
+        model.reg[R_PASSES] = (uint8_t)(passes - early), model_move(&model), model.reg[R_PASSES] = passes;
+        // Does he stand on nothing? What he hides does not count: 4 to 9 rows under his feet
+        int x, y, n = 0;
+        if (badger_where(&x, &y) && badger_resting() && grains_gravity_now() > 0) {
+            for (int j = 4; j < 10; j++)
+                for (int i = -10; i <= 10; i++) n += (model.grain[(y + j) & 255][x + i] & 15) != G_AIR;
+            hangs = n < 12 ? hangs + 1 : 0, rest_x = x, rest_y = y;
+            if (hangs == 31) printf("he hangs at %d, %d in picture %ld\n", x, y, f);
+            if (hangs > hung) hung = hangs, at_x = x, at_y = y;
+        } else hangs = 0;
         if (raw && f >= from)
             for (int y = 0; y < 240; y++)
                 for (int x = 0; x < 320; x++) {
@@ -61,6 +79,7 @@ int main(int argc, char** argv) {
                     fwrite(&c, 2, 1, raw);
                 }
     }
+    if (hung > 30) printf("HE HANGS IN THE AIR for %ld pictures, at %ld, %ld\n", hung, at_x, at_y);
     printf("%ld bytes for a picture, %ld at most\n", bytes / (frames > 1 ? frames - 1 : 1), most);
     if (raw) fclose(raw);
     if (wire) fclose(wire);
