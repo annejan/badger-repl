@@ -1447,6 +1447,9 @@ void space_reset(void) {
 bool space_on(void) {
     return on;
 }
+bool space_rests(void) {
+    return on && !leaving && scene == HOTEL && t > HOTEL_T - 88;
+}
 int space_dimensions(void) {
     return on && !leaving ? 3 : 2;
 }

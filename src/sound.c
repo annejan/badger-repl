@@ -565,6 +565,12 @@ void sound_filter(int percent) {
     next_filter = percent;
     asked       = true;
 }
+bool sound_song_now(int* l, int* percent) {
+    *l = next_song >= 0 ? next_song : level, *percent = next_filter;
+    for (int i = 0; i < TRACKS; i++)
+        if (next[i].is || (next_song < 0 && track[i].mine && track[i].p.len > 0)) return false;
+    return true;
+}
 void sound_reset(void) {
     next_song = 0;
     for (int i = 0; i < TRACKS; i++) next[i].is = false;
