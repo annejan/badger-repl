@@ -578,7 +578,7 @@ static bool there(int f) {
 // ---- SLAM: the last picture of the comic of Hacker Hotel 2020, by hand
 
 #define DOOR 757  // his row
-enum { HIS = 46, HERS = 96, SAYS = 126, NEVER = 212, THIRD = 238, LIGHT = 274, LATEST = 306 };
+enum { HIS = 46, HERS = 96, SAYS = 126, BIG = 212, THIRD = 238, LIGHT = 274, LATEST = 306 };
 #define HOLE_X 246  // an empty place in the earth there, and who lives in it
 #define HOLE_Y 806
 static int  dark, after;
@@ -626,16 +626,18 @@ static void burst(int x, int y) {
     STROKE(0.5f, x, y, 1.6f, 83, {399, 41}, {450, 30});
     STROKE(0.5f, x, y, 2.0f, 85, {384, 20}, {394, 8}, {411, 0});
 }
-static void never(int x, int y) {
-    STROKE(1.2f, x, y, 2.2f, 101, {0, 21}, {3, 0}, {12, 20}, {17, -3});
-    STROKE(1.2f, x, y, 2.2f, 111, {38, -2}, {25, 0}, {24, 20}, {38, 19});
-    STROKE(1.2f, x, y, 2.0f, 121, {25, 10}, {35, 8});
-    STROKE(1.2f, x, y, 2.2f, 131, {44, -2}, {52, 20}, {61, -4});
-    STROKE(1.2f, x, y, 2.2f, 141, {82, -3}, {68, -1}, {67, 20}, {82, 18});
-    STROKE(1.2f, x, y, 2.0f, 151, {68, 9}, {78, 8});
-    STROKE(1.2f, x, y, 2.2f, 161, {89, 21}, {90, -1}, {103, 0}, {103, 9}, {91, 11}, {105, 22});
-    STROKE(1.2f, x, y, 2.6f, 171, {117, -7}, {114, 12});
-    blob(x + 136, y + 25, 3);
+static void off_and_on(int x, int y) {
+    static const char big[] = "OFF AND ON?";
+    for (int i = 0; big[i]; i++) {
+        const uint8_t* bits = term_bits(big[i]);
+        const int      dx = wobble(101 + i), dy = wobble(121 + i);
+        for (int a = 0; a < 8; a++)
+            for (int b = 0; b < 8; b++)
+                for (int k = 0; (bits[a] >> b & 1) && k < 9; k++) {
+                    const int u = x + (i * 8 + a) * 3 + dx + k % 3, v = y + b * 3 + dy + k / 3;
+                    if (u >= 0 && u < SCREEN_W && v >= 0 && v < SCREEN_H) out[v * SCREEN_W + u] = 0xFFFF;
+                }
+    }
 }
 // An egg of light, wider below, that leans a little; open 0 to 1
 static void eye(int x, int y, float rx, float ry, float lean, float open) {
@@ -670,9 +672,9 @@ void wake_night(uint16_t* screen) {
         if (t > 5 && t < 62) burst(8 + sx, 8 + sy);
     }
     if (t >= HIS) {  // one big, one small: his head is to one side
-        const float o = lids(t, HIS, 108, 256), wide = t >= NEVER ? 1.22f : 1;
+        const float o = lids(t, HIS, 108, 256), wide = t >= BIG ? 1.22f : 1;
         eye(x + 20, y - 12, 8.5f * wide, 12.5f * wide, 0.22f, o), eye(x + 45, y + 4, 6.2f * wide, 7.4f * wide, 0.3f, o);
-        const int up = t >= NEVER ? 4 : 0;
+        const int up = t >= BIG ? 4 : 0;
         if (o > 0.5f) STROKE(1, x + 16, y - 32 - up, 1.3f, 191, {0, 2}, {8, 1}, {15, -2}), STROKE(1, x + 58 + up, y - 11 - up / 2, 1.3f, 195, {1, 0}, {-1, 4}, {-1, 8}, {1, 12}, {4, 15});
     }
     if (t >= HERS) {  // hers. But she is not here yet
@@ -683,12 +685,12 @@ void wake_night(uint16_t* screen) {
     if (t >= THIRD) third(t - THIRD);
     const bool typed = term_line()[0] != '\0';  // then the upper half is for that
     const int  low = typed ? 170 : 0;
-    static const char says[] = "check-out is at";
-    for (int i = 0; t >= SAYS && says[i]; i++) term_glyph(screen, says[i], 40 + i * 8, 44 + low, 0xDEFB);
-    for (int i = 0; i < 3 && t >= SAYS + 28 + i * 13; i++) term_glyph(screen, '.', 160 + i * 8, 44 + low, 0xDEFB);
-    if (t >= NEVER) {
-        const int far = t < NEVER + 14 ? (NEVER + 14 - t) / 3 : 0;
-        never(200 + (t & 2 ? far : -far), 30 + low + (t & 1 ? far : 0));
+    static const char says[] = "have you tried turning it";
+    for (int i = 0; t >= SAYS && says[i]; i++) term_glyph(screen, says[i], 40 + i * 8, 34 + low, 0xDEFB);
+    for (int i = 0; i < 3 && t >= SAYS + 28 + i * 13; i++) term_glyph(screen, '.', 240 + i * 8, 34 + low, 0xDEFB);
+    if (t >= BIG) {
+        const int far = t < BIG + 14 ? (BIG + 14 - t) / 3 : 0;
+        off_and_on(68 + (t & 2 ? far : -far), 46 + (low != 0 ? 144 : 0) + (t & 1 ? far : 0));
     }
     if (typed) term_draw_typed(screen);
 }
@@ -707,8 +709,8 @@ static void night_step(void) {
     static int was;
     const int  beat = sound_step() < 0 ? 0 : sound_step() / 4;
     dark++;
-    if (dark == NEVER) sound_event(SOUND_SLAM);
-    if (dark == NEVER - 26) sound_event(SOUND_DROP);
+    if (dark == BIG) sound_event(SOUND_SLAM);
+    if (dark == BIG - 26) sound_event(SOUND_DROP);
     const bool open = dark >= HIS && !(dark >= 108 && dark < 113) && !(dark >= 256 && dark < 261);
     if ((dark >= LIGHT && (beat != was || sound_step() < 0)) || dark > LATEST) dark = 0, after = 1;  // on the beat
     was = beat;

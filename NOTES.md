@@ -316,8 +316,9 @@ lines.txt`, or a line with `!` before it on the badge's USB console.
 1. The words by Claude: "10", a heart, "your turn" (first badge); "treasure!"; the text
    of `import this`; on the SHA2017 "Snakestone", "Please do not dig.", `b.energy`.
 2. `[badger, badger, badger]` and one mushroom: clear enough, or too much?
-3. "check-out is at... NEVER!" comes from the Hacker Hotel 2020 comic: may we? And that
-   badge's fault sign (red eyes, red diamond) as a joke: fine with its makers?
+3. "Check-out is never" is out, everywhere (the human, 2026-12-20: "lame"). The word SLAM and
+   the eyes in the dark are still after the Hacker Hotel 2020 comic; that badge's fault sign
+   (red eyes, red diamond) as a joke: fine with its makers?
 4. Disobey 2020: where is its RIGHT button?
 5. The artist: who, paid or a gift? Are the dates (15 and 31 January) and CC BY 4.0
    right? May "An AI typed all its animals, pixel by pixel" stay?

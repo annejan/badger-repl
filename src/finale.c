@@ -37,10 +37,8 @@ static const row_t credit[] = {
     {4, false, YELLOW, "Stichting Badge.Team"},
     {4, false, PALE, "CC BY 4.0"},
     {4, false, GREEN, "runs on MicroPython"},
-    {5, false, PALE, "check-out is at..."},
-    {5, true, PINK, "never"},
-    {6, false, PALE, "she eats all, except"},
-    {6, true, YELLOW, "volunteers"},  // the last row of all: she leaves it
+    {5, false, PALE, "she eats all, except"},
+    {5, true, YELLOW, "volunteers"},  // the last row of all: she leaves it
 };
 #define ROWS  ((int)(sizeof(credit) / sizeof(credit[0])))
 #define CARDS (credit[ROWS - 1].card + 1)

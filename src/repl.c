@@ -153,7 +153,7 @@ static mp_obj_t leave(size_t n, const mp_obj_t* a) {  // exit(1) too
     (void)n, (void)a;
     if (!asked) {
         asked = true;
-        mp_printf(&mp_plat_print, "check-out is at... NEVER!\n");
+        mp_printf(&mp_plat_print, "he is still digging! exit() again, if you mean it\n");
         return mp_const_none;
     }
     plat_exit();
