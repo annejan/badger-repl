@@ -222,6 +222,30 @@ take them from the badges' own board files, then measure.
 So on the Tanmatsu alone the ground is five screens deep, and the badger digs
 through all ten years there. With other badges he can leave the screen instead.
 
+## The Tanmatsu conducts (the human, 2026-12-20)
+
+"in the final thing we want the tanmatso to "conduct" the demo . . might want to do that with
+some GPIO from CATT to the 3 other badges". Proposed, not built, nothing measured:
+
+- **One wire to all, plus ground.** A UART line from CATT D5 (GPIO 15, pin 5 of J4), 115200
+  baud, only outwards: "beat 17", "a badger comes in at x". Who is not there is not missed,
+  and the Tanmatsu alone stays complete. Pins from the boards' design files:
+
+| Badge | Where the line goes in | Reads it |
+|---|---|---|
+| Tanmatsu | CATT pin 5 = D5 = GPIO 15; ground: pin 2, 11 or 12 | sends |
+| MCH2022 | PMOD (J4) pin 1 to 8, ground pin 9 or 10 | the FPGA only: our own design must read it and hand it to the ESP32 over SPI |
+| SHA2017 | expansion port X3 pin 3 = EXTIO-0 = GPIO 33; ground pin 1 or 11 | the ESP32. Not pin 10 (GPIO 12: it decides at the start how the flash is fed) |
+| Starfish | debug header J3 pin 1 = UART_RX = PB17, ground pin 6 (1.27 mm) | the CH643; its firmware has no UART now. Or no wire: it has an infrared receiver |
+
+- 1 kilohm in the line to each badge: one that is off would else be fed through its pin.
+- Never connect the 3.3 V pins of two badges. CATT and PMOD have them in other places, so a
+  straight 12-pin plug between the two is wrong.
+- The starfish: look at its supply first. It may be above 3.3 V on USB, and then
+  its pull-up and what it reads as "high" need a look.
+- Not CATT D1 (GPIO 34, read by the chip at its start). D2, D3, D6 and D7 are the chip's JTAG pins.
+- Later, if wanted: a wire back from each, so that the conductor knows who plays.
+
 ## How they could talk (not decided, nothing measured)
 
 - Wi-Fi: the Tanmatsu as the access point, small UDP packets: "a badger comes
