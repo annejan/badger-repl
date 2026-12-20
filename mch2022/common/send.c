@@ -41,6 +41,7 @@ static void two(int v) {
 static const uint16_t palette[16] = {0,      0xD659, 0xBD53, 0x30C5, 0xFFBF, 0xA2D2, 0xE12D, 0x8B09,   // the badger's own, from ../../src/badger.c
                                      0xB48D, 0xEB27, 0xFE29, 0xE54A, 0xBD91, 0x8C2B, 0x6930, 0x7DFC};  // and light blue
 static uint16_t (*now)[60], (*was)[60];
+static int       fade = 32, fade_was = -1;
 static uint64_t  touched[SCREEN_W], before[SCREEN_W];
 static uint8_t*  nearest;  // for each colour; 0: not known yet
 
@@ -206,6 +207,17 @@ static void send_colours(int camera) {
     send_set(sets[turn % k], ys[turn % k], false);
     end();
 }
+void send_fade(int l) {
+    fade = l < 0 ? 0 : l > 32 ? 32 : l;
+}
+static void send_palette(void) {
+    if (fade == fade_was) return;
+    fade_was = fade;
+    begin(TO_COLOURS);
+    two(AT_PALETTE), buffer[n++] = 16;
+    for (int i = 0; i < 16; i++) two((palette[i] >> 11) * fade / 32 << 11 | (palette[i] >> 5 & 63) * fade / 32 << 5 | (palette[i] & 31) * fade / 32);
+    end();
+}
 void send_light(int y, int l) {
     if (has(y)) light[y] = (uint8_t)(l < 0 ? 0 : l > 31 ? 31 : l);
 }
@@ -224,6 +236,7 @@ void send_picture(const picture_t* p) {
     const int base = base_of(p->camera);
     send_grains(p->camera);
     send_colours(p->camera);
+    send_palette();
     send_overlay();
     window_was_x = window_x, window_was_y = window_y;
     window_x = (p->window_x - WINDOW / 2) & ~1, window_y = (p->window_y - WINDOW / 2) & ~1;
@@ -259,8 +272,5 @@ void send_all(int camera) {
     }
     end();
     memset(was, 0, SCREEN_W * sizeof(*was)), memset(before, 0, sizeof(before)), memset(touched, 0, sizeof(touched));
-    begin(TO_COLOURS);
-    two(AT_PALETTE), buffer[n++] = 16;
-    for (int i = 0; i < 16; i++) two(palette[i]);
-    end();
+    fade_was = -1;
 }

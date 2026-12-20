@@ -122,6 +122,8 @@ Every 5 seconds it says how fast it goes. `film` has `--wait`, `--press N`, `--c
 
 - The big light: the badge's own pin file says RGB0 is green and RGB2 blue, the RISCV-Playground of the same
   repository says the opposite. `fpga/led.v` follows the first; nobody looked yet whether the gold is gold.
+- The tents are in the overlay, with the badger: as grains they were dams (the human: "the tents are now water dams"). Water
+  runs before them, and the FPGA lets them show through it.
 - He himself stands on anything that 3 of the 13 pixels under his feet touch, as on the Tanmatsu.
 
 ## Whose it is

@@ -17,6 +17,7 @@ void send_init(void (*out)(const uint8_t* bytes, size_t n));  // after grains_in
 void send_all(int camera);                                    // the whole screen again: 120 KB
 void send_window(const uint8_t* answer);                      // all ANSWER bytes of the FPGA, after the last picture
 void send_light(int y, int light);                            // of a row of the world, 0 to 31; before send_picture()
+void send_fade(int l);  // of the overlay: 0 is black, 32 all of it
 
 typedef struct {
     int     camera, passes, way;  // way: where the grains fall, see R_FLAGS

@@ -74,19 +74,29 @@ static int size_of(int v) {
 
 // ---- The camp
 
-static void tent(int x, int y, int w, int h, int colour) {  // y: the ground
-    for (int j = 0; j < h; j++) {
-        const int half = (int)((float)w * (0.12f + 0.88f * powf((float)j / (float)h, 1.4f)));
-        for (int i = -half; i <= half; i++) {
-            const int stripe = (i + half) * 5 / (2 * half + 1), s = i == -half || i == half ? 3 : (stripe & 1) + (i < 0);
-            grains_put(G_BONE, (colour ? 12 : 8) + s, x + i, y - h + j);
+// The tents are no grains: water could not get past them. They stand in the overlay, as he
+// does, so what flows there flows before them, and they show through it. In his colours
+static const struct {
+    int16_t x, y, w, h;  // y: the ground
+    bool    gold;
+} tents[] = {{38, GROUND + 6, 30, 44, false}, {272, GROUND + 6, 36, 54, true}, {100, GROUND + 6, 16, 24, true}, {224, GROUND + 6, 14, 20, false}};
+static uint8_t half_of[COUNT(tents)][54];
+static void    draw_tents(void) {
+    if (camera > GROUND + 8) return;
+    for (int n = 0; n < COUNT(tents); n++) {
+        const int      x = tents[n].x, y = tents[n].y - camera, w = tents[n].w, h = tents[n].h;
+        const uint16_t light = tents[n].gold ? 0xE54A : 0xA2D2, dark = tents[n].gold ? 0x8B09 : 0x6930, flag = tents[n].gold ? 0xA2D2 : 0xE54A;
+        for (int j = 0; j < h; j++) {
+            const int half = half_of[n][j], door = j < h / 2 ? -1 : (j - h / 2) * w / h / 2;
+            for (int i = -half; i <= half; i++) {
+                const int stripe = (i + half) * 5 / (2 * half + 1);
+                overlay_dot(x + i, y - h + j, size_of(i) == half ? 0x30C5 : size_of(i) <= door ? ((i ^ j) & 3 ? 0xFE29 : 0xE54A) : stripe & 1 ? light : dark);  // somebody is still awake in there
+            }
         }
+        for (int j = 0; j < 8; j++) overlay_dot(x, y - h - j, 0xBD53);
+        for (int j = 0; j < 4; j++)
+            for (int i = 1; i < 7 - j; i++) overlay_dot(x + i, y - h - 8 + j, flag);
     }
-    for (int j = 0; j < h / 2; j++)  // somebody is still awake in there
-        for (int i = -j * w / h / 2; i <= j * w / h / 2; i++) grains_put(G_NEON, 2 + (j * 7 + i * i) % 4, x + i, y - h / 2 + j);
-    for (int j = 0; j < 8; j++) grains_put(G_BONE, 6, x, y - h - j);
-    for (int j = 0; j < 4; j++)
-        for (int i = 1; i < 7 - j; i++) grains_put(G_BONE, colour ? 10 : 15, x + i, y - h - 8 + j);
 }
 static int ground_at(int x) {
     int y = GROUND;
@@ -103,7 +113,6 @@ static void camp(void) {
     for (int y = 0; y < GROUND; y++)
         for (int x = 0; x < WORLD_W; x++)
             if (dice(340) == 0 && y < GROUND - 30) grains_put(G_AIR, 8 + dice(8), x, y);
-    tent(38, GROUND + 6, 30, 44, 0), tent(272, GROUND + 6, 36, 54, 1), tent(100, GROUND + 6, 16, 24, 1), tent(224, GROUND + 6, 14, 20, 0);
     for (int x = 0; x < WORLD_W; x++) {  // a string of lights over it all
         const float u = (float)(x % 80 - 40) / 40;
         const int   y = 92 - (int)(12 * u * u);
@@ -242,6 +251,8 @@ static void say(const char* s) {
 void story_init(void) {
     plate = plat_alloc(PLATE * PLATE);
     grains_init();
+    for (int n = 0; n < COUNT(tents); n++)
+        for (int j = 0; j < tents[n].h; j++) half_of[n][j] = (uint8_t)((float)tents[n].w * (0.12f + 0.88f * powf((float)j / (float)tents[n].h, 1.4f)));
 }
 void story_start(void) {
     ground();
@@ -415,6 +426,8 @@ bool story_step(double beat, picture_t* p, uint8_t strip[15]) {
     p->led[0] = (uint8_t)fmin(255, near * (170 + 60 * sin(hue)) + flash * 2);
     p->led[1] = (uint8_t)fmin(255, near * (80 + 60 * sin(hue + 2.1)) + flash);
     p->led[2] = (uint8_t)fmin(255, near * (found ? 90 + 80 * sin(hue + 4.2) : 60 * deep) + flash);
+    send_fade(32 - comes - comes / 15);  // the light of a row is not for the overlay
+    draw_tents();
     badger_draw(NULL, camera);
     return !(act == DARK && t > 50);
 }
