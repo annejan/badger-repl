@@ -244,6 +244,18 @@ some GPIO from CATT to the 3 other badges". Proposed, not built, nothing measure
 - The starfish: look at its supply first. It may be above 3.3 V on USB, and then
   its pull-up and what it reads as "high" need a look.
 - Not CATT D1 (GPIO 34, read by the chip at its start). D2, D3, D6 and D7 are the chip's JTAG pins.
+- **The starfish is the ear, and talks back** (the human: "the IR can also be used to influence
+  the demo (so 2 way coms from starfish?)"). It is the only one of the four that receives
+  infrared, and the visitors of Hacker Hotel 2027 wear one. Their badges send a packet, the
+  starfish in the ground hears it and passes it on: J3 pin 2 (UART_TX, PB16) to a CATT pin, for
+  which D4 (GPIO 12, pin 3) is free. That line is at the starfish's own voltage: it needs a
+  divider or a level shifter, or the P4 is harmed.
+  Its firmware has packets of up to 32 bytes with a CRC (type, length, data) at 38 kHz, TV
+  remotes (NEC, Samsung) and the shots of the Hacker Hotel 2025 banana and the Fri3d Camp 2022
+  blaster, all decoded. A packet with one byte of data takes 42 to 77 ms: for events, not for the
+  beat. One talks at a time, and the range is a few metres. So the wire carries the beat, and
+  infrared carries the people.
+- What people send is only an event that the demo knows. Never text that is typed or run.
 - Later, if wanted: a wire back from each, so that the conductor knows who plays.
 
 ## How they could talk (not decided, nothing measured)
