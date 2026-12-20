@@ -26,22 +26,21 @@ static const row_t credit[] = {
     {1, true, PINK, "ten years of"},
     {1, true, YELLOW, "badge.team"},
     {1, true, BLUE, "2017-2027"},
-    {2, false, PALE, "badger and snek"},
-    {2, true, YELLOW, "Stichting"},
-    {2, true, YELLOW, "Badge.Team"},
-    {2, false, PALE, "CC BY 4.0"},
-    {3, true, GREEN, "MicroPython"},
-    {4, false, PALE, "code"},
-    {4, true, BLUE, "Anne Jan"},
-    {4, true, BLUE, "Brouwer"},
-    {4, true, PINK, "and Claude"},
-    {5, false, PALE, "thank you"},
-    {5, true, YELLOW, "everybody"},
-    {5, true, PINK, "who ever"},
-    {5, true, BLUE, "soldered"},
-    {5, true, GREEN, "a badge"},
-    {6, false, PALE, "check-out is at..."},
-    {6, true, PINK, "never"},  // the last row of all: she leaves it
+    {2, false, PALE, "every badge was made by"},
+    {2, true, YELLOW, "volunteers"},
+    {3, true, PALE, "thank you"},
+    {3, true, YELLOW, "for drawing"},
+    {3, true, PINK, "soldering"},
+    {3, true, BLUE, "coding"},
+    {3, true, GREEN, "and sharing"},
+    {4, false, PALE, "badger and snek:"},
+    {4, false, YELLOW, "Stichting Badge.Team"},
+    {4, false, PALE, "CC BY 4.0"},
+    {4, false, GREEN, "runs on MicroPython"},
+    {5, false, PALE, "check-out is at..."},
+    {5, true, PINK, "never"},
+    {6, false, PALE, "she eats all, except"},
+    {6, true, YELLOW, "volunteers"},  // the last row of all: she leaves it
 };
 #define ROWS  ((int)(sizeof(credit) / sizeof(credit[0])))
 #define CARDS (credit[ROWS - 1].card + 1)
@@ -632,7 +631,7 @@ void finale_step(void) {
             const float u = soft((float)t / 60);
             left = ASIDE + (MIDDLE - ASIDE) * u;
             head_to(left + REST_X, home_y, 5.5f);
-            for (int i = 0; i < signs; i++) sign[i].x += (float)(MIDDLE - ASIDE - 26) * (u - soft((float)(t - 1) / 60)), sign[i].y += 8 * (u - soft((float)(t - 1) / 60));
+            for (int i = 0; i < signs; i++) sign[i].x += (float)(MIDDLE - ASIDE - 47) * (u - soft((float)(t - 1) / 60)), sign[i].y -= 18 * (u - soft((float)(t - 1) / 60));
             if (t == 76) sound_event(SOUND_BURP);
             if (t > 76 && t < 100) {
                 wide = 2;

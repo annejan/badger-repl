@@ -285,7 +285,8 @@ lines.txt`, or a line with `!` before it on the badge's USB console.
 
 ### Questions about the new parts
 
-1. The credits: "code: Anne Jan Brouwer and Claude", and "check-out is at... never" at the end?
+1. The credits name nobody: the human, 2026-12-20: "I don't want to take credits, I want to
+   celebrate all the volunteers of badge.team". Do the volunteers want their names in it?
 2. `world.tilt()`: does the water run to the side that really hangs down?
 3. `world.ride()`: good with the real keys, or too easy? (no key 318, a bot that begins 1582)
 4. `print('x'*600)` before `snake.play()` gives an easy high score: a fun cheat?
