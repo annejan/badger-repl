@@ -4,7 +4,7 @@
 # The PC side: make, make test, make video. The badge side is idf.py, see README.md
 
 CFLAGS := -O2 -g -Wall -Wextra -Ipart -I../src -DOWN_GROUND
-PART   := part/part.c part/pen.c part/wave.c part/words.c part/flow.c part/burrow.c ../src/badger.c ../src/grains.c
+PART   := part/part.c part/pen.c part/wave.c part/words.c part/flow.c part/burrow.c ../src/badger.c ../src/grains.c ../src/line.c
 HEADS  := $(wildcard part/*.h ../src/*.h) part/art.h
 
 sim/sim: sim/sim.c $(PART) $(HEADS)

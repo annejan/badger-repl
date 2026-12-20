@@ -356,6 +356,11 @@ lines.txt`, or a line with `!` before it on the badge's USB console.
   (the human: "look at speeding up the screen (like we did for BornHack)"): 37 pictures a second on paper, our
   badger digs there with the arrows, and lines come up while they are typed (`type TEXT`; the Tanmatsu does not
   send that yet). First thing with a real badge: `card` and a photo, see `sha2017/tools/card.py`.
+- **All badges wait** (the human, 2026-12-20: "Both MCH and SHA should smoothly wait for the conductor and or
+  interactions"): nothing loops. A button, a finger, or LINE_SLAM / LINE_DROP on the wire starts a badge's
+  part; after it, it waits again. What comes during its part is only light, shaking or rain. The MCH2022 has
+  sound now (the human: "The MCH also has a speaker"): alone its own music, with the conductor only effects.
+  Run on the MCH2022 with no wire; the wire itself and the SHA2017's ear for it (GPIO 33) never yet.
 - `mch2022/`: the badger digs under the camp of MCH2022, and the FPGA moves the grains. It
   replaced the kite on 2026-12-20, the human: "this kite animation . . is a bit . . meh . . it needs a digging
   badger and all those things", "the grains are prime FPGA material ;-)", and the badge's own intro has
@@ -460,6 +465,11 @@ One bullet each: what, the source, "Badge: yes/no", "Belongs: <file>".
 - A classic ESP32 without PSRAM: 180 KB for fixed variables, and the heap is in pieces: some 50 KB and 110 KB.
   It links, and then fails at the first big `calloc`. Look at `.dram0.bss` and `.dram0.heap_start` after each
   build. Source: `sha2017/part/flow.c`. Badge: no (from the ELF). Belongs: `references/conventions.md`.
+- The Tanmatsu's synthesizer in float runs on a classic ESP32 too (240 MHz, 44.1 kHz): 8 to 39 % of the second
+  core; echo buffers of 32 KB in PSRAM. The MCH2022's converter has no volume: scale the samples. Source:
+  `mch2022/app/main/speaker.c`. Badge: yes (MCH2022). Belongs: `references/conventions.md`.
+- Pictures from ffmpeg: rows that alternate lose their colour in 4:2:0. Scale up with `flags=neighbor` first.
+  Source: the fire in `mch2022/model/film.c`, blue in each second picture. Badge: no. Belongs: `references/unattended.md`.
 - An FPGA beside the CPU (MCH2022, iCE40UP5K): write what it does in C first, let the app and a PC
   program use it, and compare pictures and memory bit for bit in verilator. The story was finished on the
   PC, and the hardware was right on the badge at the first start. Source: `mch2022/model/`,

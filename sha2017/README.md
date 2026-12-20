@@ -103,6 +103,12 @@ the button beside the USB plug, plays all of it alone.
 | `keep` | the photograph, 10 s | `kept` |
 | `play` | alone | |
 
+**The Tanmatsu's wire** is another one: X3 pin 3 (GPIO 33) through 1 kilohm, and ground on pin 1 or 11. It
+carries `../src/line.h`, the same as for the MCH2022. While the badge waits, the beat is a little
+light and the ink stands still. What slams or drops there wakes her, and she plays her part; what comes while
+she plays is only light and motor. A finger starts it too, but not while the cable leads (until 15 to 40 s after its last
+line). When all is quiet, one light at a time glows now and then. Tested without a badge only (`make test`).
+
 What is not one of these gets no answer, so an echo cannot start a conversation.
 The badge starts again when the port is opened with the wrong DTR and RTS: then it
 says `ready` and draws nothing. The old picture stays.

@@ -16,6 +16,7 @@
 #include "burrow.h"
 #include "drawings.h"
 #include "flow.h"
+#include "line.h"
 #include "pen.h"
 #include "plat.h"
 #include "waves2018.h"
@@ -780,6 +781,8 @@ static const struct {
 static int      playing = -1;  // the next of these
 static unsigned since;         // when the last was, or when it got quiet
 
+static int      beat_was = -1;  // of the music on the wire, 0 to 3
+
 static void happens(const event_t* e) {
     switch (e->word) {
         case W_SLEEP: to_sleep = true; break;
@@ -800,6 +803,7 @@ static void happens(const event_t* e) {
             kick_at(INK_W / 2, GOLD, 0.4f);
             break;
         case W_BEAT: {
+            if (playing >= 0 && beat_was >= 0) break;  // the real one is better
             const int n = e->x < 0 ? 0 : e->x;
             if (n % 4 == 0) buzz(0, 80);
             for (int i = 0; i < LEDS; i++) kick(i, n % 4 == 0 ? PINK : PURPLE, i % 2 == n % 2 || n % 4 == 0 ? 0.9f : 0.2f);
@@ -812,22 +816,54 @@ static void happens(const event_t* e) {
         default: break;
     }
 }
+static bool     led;     // the cable told something, the last time then
+static unsigned led_at;
+static bool leads(void) {  // not for ever: when nobody says more, it is the visitors' again
+    return led && (int)(now - led_at) < (part_resting() ? 15000 : 40000);
+}
+static void play_alone(void) {
+    if (playing >= 0) return;
+    playing = 0, since = now, led = false;
+    if (scene != ASLEEP) to_sleep = true, resting = false;
+}
+
+// The wire. It never starts a thing that is not over, and it never ends one
+static line_t wire;
+static void   wire_beat(void) {
+    double    at;
+    const int b = line_now(&wire, now / 1000., &at) == LINE_MUSIC ? (int)at & 3 : -1;
+    if (b == beat_was) return;
+    beat_was = b;
+    if (b < 0) return;
+    const bool waits = part_resting();  // then only a little light: it may take all evening
+    for (int i = 0; i < LEDS; i++) kick(i, b == 0 ? PINK : PURPLE, (i % 2 == b % 2 || b == 0 ? 0.9f : 0.2f) * (waits ? 0.3f : 0.6f));
+    if (b == 0 && !waits) buzz(0, 60);
+}
+void part_wire(uint8_t byte) {
+    const int event = line_byte(&wire, byte, now / 1000.);
+    if (event == 0) return;
+    if (event == LINE_SLAM || event == LINE_DROP) {
+        for (int i = 0; i < LEDS; i++) kick(i, WHITE, 0.6f);
+        buzz(0, 120);
+        if (part_resting() && !leads()) play_alone();  // that woke her up
+    } else if (event == LINE_LAND || event == LINE_FOUND) kick((int)(now / 7 % LEDS), GOLD, 0.5f);
+}
 void part_event(const event_t* e) {
     if (e->word == W_HELLO) {
         say("sha2017 1");
         return;
     }
     if (e->word == W_PLAY) {
-        part_touch();
+        play_alone();
         return;
     }
-    playing = -1;  // somebody leads: no longer alone
+    playing = -1, led = true, led_at = now;  // somebody leads: no longer alone
     happens(e);
 }
 void part_touch(void) {
     if (playing >= 0) return;
-    playing = 0, since = now;
-    if (scene != ASLEEP) to_sleep = true, resting = false;
+    if (leads()) kick((int)(now / 7 % LEDS), CANDLE, 0.8f);
+    else play_alone();
 }
 
 // The story first; when it is over, or when nothing has begun, he can be sent around
@@ -843,8 +879,8 @@ bool part_pad(int to) {
 
 void part_start(void) {
     scene = NOTHING, step = 0, playing = -1;
-    known = resting = brought = to_sleep = to_fall = to_land = to_keep = to_snek = to_burrow = to_card = living = false;
-    pads = 0, digs = typeds = olds = 0, resume = now;
+    known = resting = brought = to_sleep = to_fall = to_land = to_keep = to_snek = to_burrow = to_card = living = led = false;
+    memset(&wire, 0, sizeof(wire)), beat_was = -1, pads = 0, digs = typeds = olds = 0, resume = now;
     memset(lamp, 0, sizeof(lamp)), lamps(OFF, 0), hush();
     burrow_make(), flow_start(was);  // they take their memory now: if it is not there, one sees that at the start
     say("ready");
@@ -871,13 +907,20 @@ void part_tick(unsigned ms) {
         }
     }
 
+    wire_beat();
+
     if ((int)(now - lit) >= 20) {
         lit = now;
+        // while it waits, one light at a time comes up and goes: somebody is in there
+        const unsigned long_is = 5000, in = now % long_is;
+        const float    glow = part_resting() && beat_was < 0 && in < 2000 ? sinf((float)in * 0.0015708f) * 0.10f : 0;
+        const int      who  = (int)(now / long_is * 5 % LEDS);
         uint8_t out[LEDS][4];
         for (int i = 0; i < LEDS; i++)
             for (int k = 0; k < 4; k++) {
                 lamp[i][k] += (base[i][k] - lamp[i][k]) * haste;
-                out[i][k] = (uint8_t)(lamp[i][k] < 0 ? 0 : lamp[i][k] > 255 ? 255 : lamp[i][k] + 0.5f);
+                const float v = lamp[i][k] + (i == who ? CANDLE[k] * glow : 0);
+                out[i][k] = (uint8_t)(v < 0 ? 0 : v > 255 ? 255 : v + 0.5f);
             }
         leds_set(out);
         bool on = false;

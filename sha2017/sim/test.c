@@ -8,6 +8,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "line.h"
 #include "part.h"
 #include "plat.h"
 #include "waves2018.h"
@@ -68,6 +69,9 @@ static void bad(const char* line) {
     if (words_line(line, &e)) fails++, printf("FAIL \"%s\" was taken\n", line);
 }
 
+static void send_wire(const uint8_t* m) {
+    for (int i = 0; i < LINE_SIZE; i++) part_wire(m[i]);
+}
 int main(void) {
     event_t e;
     good("hello", W_HELLO, -1, -1), good("dig 100", W_DIG, 100, -1), good("dig", W_DIG, -1, -1), good("dig   7  ", W_DIG, 7, -1);
@@ -144,6 +148,29 @@ int main(void) {
     CHECK(part_resting());
     FEED("type gone\n"), run(1500), FEED("type\n"), run(1500), FEED("keep\n"), run(12000);
     CHECK(!strcmp(part_scene(), "kept") && part_resting());
+
+    // the Tanmatsu's wire: it waits for it, and it wakes up from what slams there
+    uint8_t m[LINE_SIZE];
+#define WIRE(WHAT, A, B, C) (line_message(m, WHAT, A, B, C), send_wire(m))
+    FEED("sleep\n"), run(30000);
+    CHECK(part_resting());
+    const int calm = updates;
+    for (int i = 0; i < 600; i++) WIRE(LINE_BEAT, i & 15, 0, 120), run(125);  // music, for over a minute
+    CHECK(part_resting() && updates == calm && !strcmp(part_scene(), "asleep"));  // and no ink moves
+    WIRE(LINE_EVENT, LINE_FOUND, 0, 0), run(500);
+    CHECK(part_resting() && updates == calm);
+    WIRE(LINE_EVENT, LINE_SLAM, 0, 0), run(3000);
+    CHECK(!part_resting());
+    for (int i = 0; i < 20; i++) WIRE(LINE_EVENT, LINE_SLAM, 0, 0), run(3000);  // more of it changes nothing
+    run(60000);
+    CHECK(!strcmp(part_scene(), "kept") && part_resting());
+    // while the cable leads, a finger is only a light; later it is the visitor's again
+    FEED("sleep\n"), run(12000), FEED("dig 40\n"), run(1500);
+    const int theirs = updates;
+    part_touch(), run(300);
+    CHECK(!strcmp(part_alone(), "")), (void)theirs;
+    run(60000), part_touch(), run(5000);
+    CHECK(strcmp(part_alone(), "") != 0), run(90000);
 
     // nobody says land
     FEED("fall\n"), run(40000);

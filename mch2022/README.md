@@ -3,7 +3,16 @@
 Our badger comes down in the camp of MCH2022 at night. The sign comes down as rain, and
 he digs where it is dry: through what was lost there in 2022, the clay of the polder (dry since 1968), the bottom of the
 sea that it was before, to a ship that went down in it. She is full of gold. There the lights of the badge
-wake up, he dances, and then everything falls up. A minute, then again.
+wake up, he dances, and then everything falls up. 50 seconds.
+
+**It waits.** Nothing begins by itself: he sleeps beside the fire until somebody presses a button, or
+until something slams at the Tanmatsu. While there is music there, he dances at his fire. Then the
+story goes, and after it he comes down in the camp again and waits. Later buttons let more fall.
+
+**It has sound**: the Tanmatsu's synthesizer (`../src/sound.c`), with rain, fire and gold of its own
+(`common/noise.c`). When the Tanmatsu conducts, the music is the Tanmatsu's, and from here come only the
+digging and the weather. The joystick up and down: louder, softer; it starts at 40 percent. The
+speaker has a switch on the board.
 
 The badger is the one of the Tanmatsu, the same `../src/badger.c`. **The ground is in the FPGA**:
 320 x 256 grains, and all of them may move 5 times for each picture, 78 pictures a second: sand, water,
@@ -19,7 +28,7 @@ picture lasts 12.7. The kite that was here before is in git, at abf2cf9: the bad
 **It listens to the Tanmatsu.** One wire from the middle row of the Tanmatsu's CATT, through 1 kilohm,
 to any signal pin of the PMOD here (the upper four rows), and ground to ground (the fifth row; the sixth
 is 3.3 V: not that one). Then the beat is the demo's, and what slams or drops there shakes the
-ground here. Without the Tanmatsu it keeps its own beat. `fpga/ear.v` hears the bytes, `../src/line.c`
+ground here. Without the Tanmatsu it plays its own music. `fpga/ear.v` hears the bytes, `../src/line.c`
 understands them. With a wire: not tried yet.
 
 How a small FPGA moves 82 thousand grains: they are looked at in blocks of 2 x 2, and where the blocks
@@ -29,7 +38,7 @@ moves by what else is in there: `rule()` in `model/fpga.c`, `fpga/rule.v`.
 
 | Folder | What |
 |---|---|
-| `common/` | For the app and the PC: `story.c` (the ground and what happens), `send.c` (what changed goes to the FPGA), `fpga_wire.h` (what they say to each other). |
+| `common/` | For the app and the PC: `story.c` (the ground and what happens), `send.c` (what changed goes to the FPGA), `noise.c` (all that one hears), `fpga_wire.h` (what they say to each other). |
 | `model/` | `fpga.c` is the FPGA in C: the hardware must do the same, bit for bit. `film.c` shows the story on a PC. |
 | `fpga/` | The hardware: `top.v` (pins, clock), `ground.v` (memories, picture, light), `rule.v` (how grains move), `lcd.v` with `lcd.hex` (the panel), `spi.v`, `ear.v` (the wire), `led.v`. |
 | `sim/` | The test: it plays the panel and the ESP32. |
@@ -48,7 +57,7 @@ You need oss-cad-suite in `~/.local/opt/oss-cad-suite` (or `make OSS=/path/to/bi
 To look at the story without a badge:
 
     make film
-    build/film 5000 --raw film.raw && ffplay -f rawvideo -pixel_format rgb565le -video_size 320x240 -framerate 78 film.raw
+    build/film 5000 --sound film.s16 --raw film.raw && ffplay -f rawvideo -pixel_format rgb565le -video_size 320x240 -framerate 78 film.raw
 
 Measured on 2026-12-20:
 
@@ -56,7 +65,8 @@ Measured on 2026-12-20:
   pictures in which grains moved; on the gates 6 of 6.
 - nextpnr: 3499 of 5280 logic cells (66 %), 19 of 30 block RAMs, all 4 SPRAMs. The clock may be 34.8 MHz
   and is 30; the SPI clock 88 MHz, and the app uses 26.7 to write and 13.3 to read.
-- The bitstream is 104,090 bytes, the app 450,560.
+- The bitstream is 104,090 bytes, the app 489,648.
+- The sound, on the second core of the badge: 0.5 to 2.2 ms for 5.8 ms of it, 3.4 at most. The pictures stay at 78.9.
 - A byte to the panel takes 66.7 ns, and its datasheet wants 66 or more. A picture takes 10.2 ms of the
   panel's 14.2, and stays at least 0.14 ms ahead of what the panel shows: so no tearing.
 
@@ -102,6 +112,11 @@ Then, with badgeteam/mch2022-tools:
 
 The first was done on 2026-12-20. It is the quickest way.
 Never `idf.py flash`: that writes over the launcher.
+
+## Test without hands
+
+On the console (115200 baud, the first of its two serial ports) the letter `k` is a button, `+` and `-` are the volume.
+Every 5 seconds it says how fast it goes. `film` has `--wait`, `--press N`, `--conductor` and `--slam N` for the same.
 
 ## Open
 

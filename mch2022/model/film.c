@@ -1,7 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Anne Jan Brouwer
 // SPDX-License-Identifier: MIT
 // The whole thing without a badge: the same story, and the model in place of the FPGA.
-//   film FRAMES [--raw out.raw] [--wire out.bin] [--quiet] [--from N] [--luck N] [--rounds N] [--keys N]
+//   film FRAMES [--raw out.raw] [--wire out.bin] [--sound out.s16] [--volume N] [--quiet] [--from N] [--luck N] [--rounds N] [--keys N] [--wait] [--press N] [--conductor] [--slam N]
+// wait: nobody presses a button at the start, or only in picture N. conductor: the Tanmatsu is there, and plays. slam: in picture N something slams at the Tanmatsu
 // raw: RGB565 pictures of 320 x 240. wire: all transactions, with their length in 4 bytes
 // before each, and a length of 0 after each picture: for sim/bench.cpp.
 #include <math.h>
@@ -9,6 +10,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "../common/noise.h"
 #include "../common/story.h"
 #include "badger.h"
 #include "grains.h"
@@ -21,6 +23,8 @@ static long    bytes, most, of_picture;
 void* plat_alloc(size_t size) {
     return calloc(1, size);
 }
+void plat_lock(void) {}
+void plat_unlock(void) {}
 static void out(const uint8_t* b, size_t n) {
     const uint32_t k = (uint32_t)n;
     if (wire) fwrite(&k, 4, 1, wire), fwrite(b, 1, n, wire);
@@ -29,11 +33,21 @@ static void out(const uint8_t* b, size_t n) {
 int main(int argc, char** argv) {
     const long frames = argc > 1 ? atol(argv[1]) : 600;
     long       from = 0, rounds = 1, keys = 0, luck = 1, hangs = 0, hung = 0, rest_x = 0, rest_y = 0, at_x = 0, at_y = 0;
-    bool       music = true;
-    FILE*      raw   = NULL;
+    long       slam = -1, press = -1;
+    bool       conductor = false;
+    bool       music = true, wait = false;
+    FILE *     raw = NULL, *heard = NULL;
+    int        volume = 100;
+    static int16_t stereo[2 * (NOISE_HZ * 10 / 787)];  // a picture's
     for (int i = 2; i < argc; i++) {
+        if (!strcmp(argv[i], "--wait")) wait = true;
+        if (!strcmp(argv[i], "--conductor")) conductor = true;
+        if (!strcmp(argv[i], "--press") && i + 1 < argc) press = atol(argv[++i]), wait = true;
+        if (!strcmp(argv[i], "--slam") && i + 1 < argc) slam = atol(argv[++i]);
         if (!strcmp(argv[i], "--quiet")) music = false;
         if (!strcmp(argv[i], "--raw") && i + 1 < argc) raw = fopen(argv[++i], "wb");
+        if (!strcmp(argv[i], "--sound") && i + 1 < argc) heard = fopen(argv[++i], "wb");
+        if (!strcmp(argv[i], "--volume") && i + 1 < argc) volume = atoi(argv[++i]);
         if (!strcmp(argv[i], "--wire") && i + 1 < argc) wire = fopen(argv[++i], "wb");
         if (!strcmp(argv[i], "--keys") && i + 1 < argc) keys = atol(argv[++i]);
         if (!strcmp(argv[i], "--rounds") && i + 1 < argc) rounds = atol(argv[++i]);
@@ -43,18 +57,26 @@ int main(int argc, char** argv) {
     srand((unsigned)luck);
     model_init(&model), model.luck = (uint16_t)luck;  // other luck: the grains fall in another way
     story_init(), send_init(out), story_start(), send_all(0);
+    if (!wait) story_key();
     static uint8_t answer[ANSWER];
     for (long f = 0; f < frames; f++) {
         picture_t p;
         if (keys && rand() % keys == 0) story_key();  // somebody plays with the buttons: once in so many pictures
+        if (f == press) story_key();
+        story_conductor(conductor);
+        if (f == slam) story_event(HEARD_SLAM);
         uint8_t   strip[15];
         if (f > 0) send_window(answer);
-        if (!story_step(music ? fmod(f / 69. * 124 / 60, 4) : -1, &p, strip)) {
+        if (!story_step(conductor ? fmod(f / 78.75 * 116 / 60, 4) : music ? noise_beat() : -1, &p, strip)) {
             printf("it is over after %ld pictures; he rested last at %ld, %ld\n", f, rest_x, rest_y);
             if (--rounds <= 0) break;
             story_start(), send_all(0);
+            if (!wait) story_key();
             continue;
         }
+        noise_song(music && !conductor ? story_song() : 0);
+        noise_mix(stereo, (int)(sizeof(stereo) / 4), volume);
+        if (heard && f >= from) fwrite(stereo, 1, sizeof(stereo), heard);
         send_picture(&p);
         if (f > 0) bytes += of_picture, most = of_picture > most ? of_picture : most;
         of_picture = 0;
@@ -83,5 +105,6 @@ int main(int argc, char** argv) {
     printf("%ld bytes for a picture, %ld at most\n", bytes / (frames > 1 ? frames - 1 : 1), most);
     if (raw) fclose(raw);
     if (wire) fclose(wire);
+    if (heard) fclose(heard);
     return 0;
 }

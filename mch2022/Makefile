@@ -7,7 +7,9 @@ SEEDS    := $(or $(SEEDS),1 2 3 4)
 V        := fpga/top.v fpga/spi.v fpga/ear.v fpga/ground.v fpga/rule.v fpga/lcd.v fpga/led.v
 CFLAGS   ?= -O2 -Wall -Wextra
 SHELL    := /bin/bash -o pipefail
-OURS     := model/film.c model/fpga.c common/story.c common/send.c ../src/grains.c ../src/badger.c
+OURS     := model/film.c model/fpga.c common/story.c common/send.c common/noise.c ../src/grains.c ../src/badger.c ../src/sound.c ../src/song.c
+# story.c has the beat that all follow; the synthesizer's own has another name here
+MUSIC    := -Dsound_beat=music_beat -Dsound_step=music_step -Dsound_bar=music_bar
 # Where in the film the test looks, and how many pictures it compares there
 PLACES   ?= 0 255 700 1000 1400 2000 2350 3290 3440 3600
 PICTURES ?= 20
@@ -18,7 +20,8 @@ all: test bitstream
 film: $(B)/film
 $(B)/film: $(OURS) ../src/history.c $(wildcard common/*.h model/*.h ../src/*.h)
 	mkdir -p $(B)
-	$(CC) $(CFLAGS) -DOWN_GROUND -Icommon -I../src -I../micropython -o $@ $(OURS) -lm
+	$(CC) $(CFLAGS) $(MUSIC) -c -o $(B)/sound.o ../src/sound.c
+	$(CC) $(CFLAGS) -DOWN_GROUND -Icommon -I../src -I../micropython -o $@ $(filter-out ../src/sound.c,$(OURS)) $(B)/sound.o -lm
 $(B)/wire.bin: $(B)/film
 	$(B)/film 5000 --wire $@
 $(B)/lcd.hex: fpga/lcd.hex

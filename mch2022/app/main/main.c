@@ -11,6 +11,7 @@
 #include "bsp/mch2022.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
+#include "esp_rom_serial_output.h"
 #include "esp_system.h"
 #include "esp_timer.h"
 #include "fpga.h"
@@ -19,8 +20,10 @@
 #include "freertos/task.h"
 #include "grains.h"
 #include "line.h"
+#include "noise.h"
 #include "plat.h"
 #include "soc/rtc_cntl_reg.h"
+#include "speaker.h"
 #include "story.h"
 
 static const char* TAG = "badger";
@@ -29,6 +32,7 @@ static QueueHandle_t keys;
 static RP2040        rp2040;
 
 static void go_home(void) {
+    speaker_stop();
     bsp_led_clear();
     fpga_stop(&rp2040);
     REG_WRITE(RTC_CNTL_STORE0_REG, 0);  // the old launcher (2.0.9) reads here which app to start
@@ -36,11 +40,18 @@ static void go_home(void) {
 }
 static void look_for_keys(TickType_t wait) {
     bsp_input_event_t e;
+    uint8_t           c;
+    while (esp_rom_output_rx_one_char(&c) == 0) {  // from the console, for a test without hands: a button, louder, softer
+        if (c == 'k') story_key();
+        else if (c == '+' || c == '-') speaker_louder(c == '+' ? 10 : -10);
+    }
     while (keys && xQueueReceive(keys, &e, wait) == pdTRUE) {
         wait = 0;
         if (e.type != INPUT_EVENT_TYPE_NAVIGATION || !e.args_navigation.state) continue;
         if (e.args_navigation.key == BSP_INPUT_NAVIGATION_KEY_HOME) go_home();
-        story_key();
+        if (e.args_navigation.key == BSP_INPUT_NAVIGATION_KEY_UP) speaker_louder(10);
+        else if (e.args_navigation.key == BSP_INPUT_NAVIGATION_KEY_DOWN) speaker_louder(-10);
+        else story_key();
     }
 }
 static void failed(int lights, const char* why) {
@@ -55,8 +66,9 @@ static void failed(int lights, const char* why) {
     go_home();
 }
 // ---- What the shared code wants of a badge
-void* plat_alloc(size_t size) {
-    void* p = heap_caps_calloc(1, size, size > 40000 ? MALLOC_CAP_SPIRAM : MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+static size_t inside = 40000;  // larger than that: in the slow memory outside
+void*         plat_alloc(size_t size) {
+    void* p = heap_caps_calloc(1, size, size > inside ? MALLOC_CAP_SPIRAM : MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
     if (!p) p = heap_caps_calloc(1, size, MALLOC_CAP_SPIRAM);
     assert(p);
     return p;
@@ -66,6 +78,7 @@ static void out(const uint8_t* bytes, size_t n) {
 }
 
 // The conductor, if there is one: its beat, and what falls there is heard here. The beat, or -1
+static bool   conducted;
 static double listen(const uint8_t* heard, line_t* line, double now) {
     static int    state = -1, count = -1;
     static double began;
@@ -81,7 +94,8 @@ static double listen(const uint8_t* heard, line_t* line, double now) {
     }
     const int was = state;
     state         = line_now(line, now, &beat);
-    if (state == LINE_ALONE) beat = fmod(now * 124 / 60, 4);
+    if (state == LINE_ALONE) beat = noise_beat();
+    story_conductor(conducted = state != LINE_ALONE);
     if (state == LINE_REST) beat = -1;
     if (state != was) {
         static const char* const name[] = {"alone", "no music", "music"};
@@ -126,6 +140,9 @@ void app_main(void) {
     fpga_take_screen();
     check_window(answer, &p);
 
+    inside = 20000;  // the echoes of 32 KB go outside: the drivers want some memory too
+    if (speaker_start() != ESP_OK) ESP_LOGE(TAG, "no sound");
+    ESP_LOGI(TAG, "free: %u inside", (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL));
     line_t        line  = {0};
     const int64_t start = esp_timer_get_time();
     int64_t       report = start, reading = 0, thinking = 0, sending = 0, most = 0, before = start;
@@ -141,6 +158,7 @@ void app_main(void) {
             story_start(), send_all(0);  // and the dark goes on until it is there
             continue;
         }
+        noise_song(conducted ? 0 : story_song());  // one band at a time: then we only dig
         bsp_led_write(strip, sizeof(strip));
         look_for_keys(0);
         const int64_t b = esp_timer_get_time();
@@ -156,6 +174,7 @@ void app_main(void) {
         if (now - report > 5000000) {
             ESP_LOGI(TAG, "%.1f pictures a second; %d us to read, %d to think, %d to send; the longest %d us; %d went wrong; %u messages, %.0f bpm", pictures * 1e6 / (double)(now - report),
                      (int)(reading / pictures), (int)(thinking / pictures), (int)(sending / pictures), (int)most, late, line.good, line.bpm);
+            speaker_report();
             report = now, pictures = late = 0, reading = thinking = sending = most = 0;
         }
     }

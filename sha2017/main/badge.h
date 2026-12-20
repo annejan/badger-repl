@@ -17,6 +17,7 @@
 #define PIN_LEDS      32
 #define PIN_SDA       26
 #define PIN_SCL       27
+#define PIN_WIRE      33  // expansion port X3, pin 3: the Tanmatsu conducts
 #define PIN_FLASH     0  // the button next to the USB plug
 
 void ink_start(void);

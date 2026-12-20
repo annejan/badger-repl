@@ -12,6 +12,7 @@
 
 #include "badger.h"
 #include "demo.h"
+#include "noise.h"
 #include "sound.h"
 #include "term.h"
 
@@ -29,7 +30,7 @@ const layer_t layers[LAYERS + 1] = {
     {0, WORLD_H, {0, 0}, 0, {0, 0}, {0, 0}, {0, 0}},
 };
 
-// ---- What the badger's code asks of the demo. Here are no music, no prompt and no cave
+// ---- What the badger's code asks of the demo. Here are no prompt and no cave, and the beat may be the conductor's
 
 static int    camera, goal, camera16;
 static double beat_now;
@@ -47,9 +48,6 @@ int sound_step(void) {
 }
 int sound_bar(void) {
     return beat_now < 0 ? -1 : 0;
-}
-void sound_event(int sound) {
-    (void)sound;
 }
 char term_at(int col, int row) {
     (void)col, (void)row;
@@ -229,10 +227,11 @@ static void ground(void) {
 
 // ---- What happens
 
-enum { FALL, LOOK_ROUND, TALK, GO_DOWN, IN_HOLD, FOUND, PARTY, AWAY, DARK };
+enum { FALL, WAIT, LOOK_ROUND, TALK, GO_DOWN, IN_HOLD, FOUND, PARTY, AWAY, DARK };
 static int      act, t, shake, flash, shower, idle, since;
 static unsigned pictures;
-static bool     found;
+static bool     found, wanted, conducted;  // wanted: somebody asked for it, and he had not landed yet
+static int      again;                    // how often the party went on, because the conductor did
 
 static void next(int a) {
     act = a, t = 0;
@@ -248,14 +247,26 @@ void story_start(void) {
     ground();
     badger_reset();
     camera = goal = camera16 = 0;
-    act = FALL, t = shake = flash = shower = idle = since = 0, found = false;
+    act = FALL, t = shake = flash = shower = idle = since = again = 0, found = wanted = false;
 }
 void story_key(void) {
-    shower += 50;
+    if (act == FALL) wanted = true;
+    else if (act == WAIT) next(LOOK_ROUND), t = 90, sound_event(SOUND_KEY);
+    else shower += 50;
+}
+void story_conductor(bool there) {
+    conducted = there;
 }
 void story_event(int event) {
+    if (act <= WAIT) {  // what shakes the ground there wakes the camp here. Of the rest he only looks up: it may go on all evening
+        if (event == HEARD_SLAM || event == HEARD_DROP) wanted = true, flash = 40, shake = 24, sound_event(event == HEARD_SLAM ? SOUND_SLAM : SOUND_LAND);
+        else if (event == HEARD_LAND) shake = 6;
+        else if (act == WAIT && badger_resting()) badger_glance(rand_of(2) ? 1 : -1, 50);
+        return;
+    }
     if (event == HEARD_SLAM || event == HEARD_DROP) {
         flash = 40, shake = 24, shower += event == HEARD_SLAM ? 120 : 60;
+        sound_event(event == HEARD_SLAM ? SOUND_SLAM : SOUND_LAND);
         if (act != AWAY) badger_bonk(200);
     } else if (event == HEARD_FOUND) flash = 30;
     else if (event == HEARD_LAND) shake = 10, shower += 16;
@@ -278,12 +289,18 @@ static void play(void) {
     switch (act) {
         case FALL:
             if (t == 70) badger_drop(MIDDLE);
-            if (t > 100 && there && badger_resting()) shake = 12, next(LOOK_ROUND);
+            if (t > 100 && there && badger_resting()) shake = 12, next(WAIT);
+            break;
+        case WAIT:  // at the fire, as long as it takes
+            badger_dance(conducted && beat_now >= 0 ? 124 : 0);
+            if (wanted && t > 20) wanted = false, badger_dance(0), next(LOOK_ROUND);
+            else if (!conducted && t % 1100 == 400) say("press a button!");
             break;
         case LOOK_ROUND:
             if (t == 20) badger_glance(1, 50);
             if (t == 70) badger_glance(-1, 50);
             if (t == 120) say("a camp!");
+            if (t == 100 || t == 128 || t == 146) sound_event(SOUND_DROP);  // and then all of it
             if (t >= 150 && t < 390) let_go(390 - t);
             if (t == 230) say("of course...");
             if (t == 390) badger_glance(0, 60);
@@ -296,7 +313,7 @@ static void play(void) {
             if (there && y > HOLD_TOP + 16) badger_stop(), next(IN_HOLD);
             break;
         case IN_HOLD:
-            if ((t > 30 && badger_resting()) || t > 240) next(FOUND), found = true, flash = 50;
+            if ((t > 30 && badger_resting()) || t > 240) next(FOUND), found = true, flash = 50, sound_event(SOUND_FOUND);
             break;
         case FOUND:
             if (t == 30) say("TREASURE!");
@@ -304,10 +321,11 @@ static void play(void) {
             if (t == 260) next(PARTY);
             break;
         case PARTY:
-            badger_dance(beat_now < 0 ? 0 : 124);
+            badger_dance(beat_now < 0 || t >= 900 ? 0 : 124);
             if (t % 130 == 1) shower += 60;
+            if (t == 840 && conducted && beat_now >= 0 && again < 6) t = 100, again++;  // as long as they play there
             if (t == 900) badger_dance(0), say("bye, sea!");
-            if (t == 1010) grains_gravity(-1), flash = 60, next(AWAY);  // and all of it falls up
+            if (t == 1010) grains_gravity(-1), flash = 60, sound_event(SOUND_SLAM), next(AWAY);  // and all of it falls up
             break;
         case AWAY:
             if (t == 50)  // she has been wet for long enough
@@ -317,17 +335,25 @@ static void play(void) {
         default: break;
     }
 }
+int story_song(void) {  // quiet in the camp and in the hold; then all of it
+    return act == GO_DOWN ? 1 : (act == FOUND && t > 150) || (act == PARTY && t < 850) ? 3 : 0;
+}
+static void weather(void) {
+    const bool camp = camera < GROUND - 40, falls = act == LOOK_ROUND && t >= 150 && t < 420;
+    noise_air(!camp ? 0 : falls ? 100 : shower > 0 ? 60 : 0, act == AWAY ? (t > 50 ? 100 : 0) : camp && act != DARK ? (act == WAIT && t > 5000 ? 25 : 70) : 0, found && act != DARK ? (shower > 0 || act == AWAY ? 100 : 12) : 0);
+}
 bool story_step(double beat, picture_t* p, uint8_t strip[15]) {
     static const uint8_t place[5] = {3, 4, 0, 1, 2};  // where the strip's lights are in the kite on the board
     int x = MIDDLE, y = camera;
     pictures++, since++;
     beat_now = beat;
     play();
+    weather();
     badger_step();
     // the camera only goes down: what left the top of the screen is not there any more
     if (act != AWAY && act != DARK) {
         int to = goal > CAMERA_END ? CAMERA_END : goal;
-        if (act == FALL || act == LOOK_ROUND) to = 0;
+        if (act < GO_DOWN) to = 0;
         int way = to * 16 - camera16;
         if (act < GO_DOWN) way /= 2;
         way = way > 5 * 16 * 16 ? 5 * 16 * 16 : way;

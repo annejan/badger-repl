@@ -50,6 +50,11 @@ void app_main(void) {
     const uart_config_t cable = {.baud_rate = 115200, .data_bits = UART_DATA_8_BITS, .parity = UART_PARITY_DISABLE, .stop_bits = UART_STOP_BITS_1, .flow_ctrl = UART_HW_FLOWCTRL_DISABLE, .source_clk = UART_SCLK_DEFAULT};
     ESP_ERROR_CHECK(uart_driver_install(UART_NUM_0, 2048, 1024, 0, NULL, 0));
     ESP_ERROR_CHECK(uart_param_config(UART_NUM_0, &cable));
+    // the Tanmatsu's wire, on the expansion port: X3 pin 3. Pulled up: without a wire it is quiet
+    ESP_ERROR_CHECK(uart_driver_install(UART_NUM_1, 512, 0, 0, NULL, 0));
+    ESP_ERROR_CHECK(uart_param_config(UART_NUM_1, &cable));
+    ESP_ERROR_CHECK(uart_set_pin(UART_NUM_1, UART_PIN_NO_CHANGE, PIN_WIRE, UART_PIN_NO_CHANGE, UART_PIN_NO_CHANGE));
+    ESP_ERROR_CHECK(gpio_set_pull_mode(PIN_WIRE, GPIO_PULLUP_ONLY));
     gpio_config_t button = {.pin_bit_mask = 1ULL << PIN_FLASH, .mode = GPIO_MODE_INPUT, .pull_up_en = GPIO_PULLUP_ENABLE};
     ESP_ERROR_CHECK(gpio_config(&button));
 
@@ -74,6 +79,8 @@ void app_main(void) {
         event_t        e;
         for (int i = 0; i < n; i++)
             if (words_byte(&words, (char)in[i], &e)) part_event(&e);
+        const int m = uart_read_bytes(UART_NUM_1, in, sizeof(in), 0);
+        for (int i = 0; i < m; i++) part_wire(in[i]);
         if (now - looked >= 30) {
             looked = now;
             const int t = touch_read(), held = (t < 0 ? 0 : t) | (gpio_get_level(PIN_FLASH) ? 0 : 0x100);
