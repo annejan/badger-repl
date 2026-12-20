@@ -159,7 +159,17 @@ static void read_key(const bsp_input_event_t* event) {
         if ((k->modifiers & BSP_INPUT_MODIFIER_CTRL) && (c == 'c' || c == 'C' || c == 3)) demo_key(KEY_BREAK);
         else if (c >= 32 && c < 127) demo_key(c);
     }
-    if (event->type != INPUT_EVENT_TYPE_NAVIGATION || !event->args_navigation.state) return;
+    if (event->type != INPUT_EVENT_TYPE_NAVIGATION) return;
+    if (!event->args_navigation.state) {  // who steers must know it
+        switch (event->args_navigation.key) {
+            case BSP_INPUT_NAVIGATION_KEY_LEFT: demo_key(KEY_LEFT + KEY_LET_GO); break;
+            case BSP_INPUT_NAVIGATION_KEY_RIGHT: demo_key(KEY_RIGHT + KEY_LET_GO); break;
+            case BSP_INPUT_NAVIGATION_KEY_UP: demo_key(KEY_UP + KEY_LET_GO); break;
+            case BSP_INPUT_NAVIGATION_KEY_DOWN: demo_key(KEY_DOWN + KEY_LET_GO); break;
+            default: break;
+        }
+        return;
+    }
     switch (event->args_navigation.key) {
         case BSP_INPUT_NAVIGATION_KEY_RETURN: demo_key(KEY_ENTER); break;
         case BSP_INPUT_NAVIGATION_KEY_BACKSPACE: demo_key(KEY_BACKSPACE); break;

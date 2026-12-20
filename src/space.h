@@ -19,3 +19,23 @@ bool space_rests(void);                          // the flight is over, and befo
 bool space_on(void);                             // the picture is ours; a bit longer than there are three
 void space_step(void);                           // 60 times a second while it is on
 void space_draw(uint16_t* screen, int camera);   // without the text; camera: where the flat world stands
+
+// ---- A ride is the same flight, but somebody steers: ride.c
+void space_ride(void);                           // it starts, or starts again; with the lock
+
+// For ride.c, while it draws. A place: from the middle of the road or the tunnel, y goes
+// down, so far ahead of the camera. s: pixels for a thing as big as the tunnel's radius;
+// c and n: how it all is turned there
+typedef struct {
+    float x, y, s, c, n;
+} spot3_t;
+bool     space_spot(float x, float y, float ahead, spot3_t* to);  // false: not to be seen
+int      space_layer(float along);                                // of history.c: the one that is there in the tunnel
+void     space_mouth(float* x, float* y);                         // hers, on the screen
+void     space_quad(const float xy[8], uint32_t rgb);             // not hollow
+void     space_disc(float x, float y, float r, uint32_t rgb);
+void     space_box(int x0, int y0, int x1, int y1, uint32_t rgb);  // x1 and y1 are outside
+uint32_t space_mix(uint32_t a, uint32_t b, float part);
+float    space_kick(void);                                        // 1 at the drum, then less
+void     space_confetti(float x, float y, int n);
+void     space_papers(void);                                      // draws all that fly

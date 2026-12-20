@@ -19,6 +19,7 @@
 #include "history.h"
 #include "hotel.h"
 #include "plat.h"
+#include "ride.h"
 #include "snake.h"
 #include "sound.h"
 #include "space_art.h"
@@ -55,7 +56,9 @@ static void cost_print(void) {
 #define F  200.f  // pixels for a thing as wide as it is far
 
 enum { GRID, TUNNEL, HOTEL };  // the scenes
-#define GRID_T   (12 * 60)
+static bool riding;                       // somebody steers: ride.c
+static int  grid_t = 12 * 60, per_unit = 20;  // longer for a ride: space_go() and space_ride() set them
+#define GRID_T   grid_t
 #define DIVE_T   150
 #define TUNNEL_T (15 * 60)
 #define HOTEL_T  (13 * 60)
@@ -434,6 +437,8 @@ static uint16_t ink[128];  // for the letters of space_art.h
 static struct {
     float x, y, s, c, n;  // where they are on the screen, how big, and how they lean
 } team;
+static float  duck;   // so deep he ducks; only in a ride
+static spot_t mouth;  // hers, for her tongue
 
 static void inks(uint32_t light, float part) {  // the light where they fly
     static const struct {
@@ -531,8 +536,8 @@ static void draw_team(float x, float y, float size, float lean) {
     for (int i = 1; i < 10; i += 2) stroke(s[i].x - 0.6f, s[i].y - 2, s[i].x + 0.6f, s[i].y + 2, 'o');
     // he holds out his arms, more on the side that goes up
     const float lift = 0.1f + 0.07f * sinf(now * 0.09f);
-    put(&arm_art, -8, -38 + bob, -lift + sway * 0.7f + lean * 0.5f, 1, false);
-    put(&arm_art, -36, -38 + bob, lift + sway * 0.7f + lean * 0.5f, 1, true);
+    put(&arm_art, -8, -38 + bob + duck, -lift + sway * 0.7f + lean * 0.5f, 1, false);
+    put(&arm_art, -36, -38 + bob + duck, lift + sway * 0.7f + lean * 0.5f, 1, true);
     put(&back_art, -22, 5, -lean * 0.25f + sway * 0.1f, 1 - hit * 0.02f, false);
     // his tail: thick, with a point
     for (int i = 0; i < 18; i++) {
@@ -541,7 +546,7 @@ static void draw_team(float x, float y, float size, float lean) {
     }
     string_of(s, 18, 'f', 's');
     for (int i = 2; i < 11; i += 2) stroke(s[i].x - 2, s[i].y - 2.4f, s[i].x - 4.4f, s[i].y + 1, 'o');
-    put(he ? &look_art : &head_art, -22 + lean * 4, -38 + bob * 1.3f, -lean * 0.55f + sway * 0.2f, 1, false);
+    put(he ? &look_art : &head_art, -22 + lean * 4, -38 + bob * 1.3f + duck, -lean * 0.55f + sway * 0.2f, 1, false);
     // she is coiled up next to him; her neck, and then her head
     put(&coil_art, 28, 10, 0, 1 + hit * 0.03f, false);
     const float nod = sinf(now * 0.07f) * 2;
@@ -551,6 +556,7 @@ static void draw_team(float x, float y, float size, float lean) {
     }
     string_of(s, 9, 'y', 'd');
     const bead_t top = s[8];
+    mouth            = on_team(top.x, top.y - 4);
     put(she ? &wink_art : &snek_art, top.x, top.y + 1, -lean * 0.5f - sway * 0.3f, 1, false);
     // her scarf: once around, and two ends in the wind
     for (int e = 1; e >= 0; e--) {
@@ -763,10 +769,21 @@ static void draw_grid(void) {
         at.z = from + (WHERE - from) * soft(a * 1.22f), at.x = road(at.z);
         at.y = -1.25f - 2.9f * soft(a * 2.6f) + 2.9f * soft((a - 0.6f) * 3) + fall * fall * 14;
     }
+    const ride_t* me = riding ? ride_now() : NULL;
+    if (me != NULL) at.x += me->look_x, at.y += me->look_y;
     look(at, yaw * (1 - down), 0.06f + see * (1 - down) + down * (PI / 2 - 0.06f), bank * 0.75f + d * d * 1.2f);
     COST(C_BACK, draw_sky(F, at.y < -0.1f ? (int)(at.y * -256 / (ROWS - 3)) + 12 : 0); draw_stars(F, false); draw_sun((vec_t){0, -0.2f, 1}, 0.31f + kick() * 0.008f));
     COST(C_MESH, draw_mesh());
     const float away = soft((d - 0.3f) / 0.6f), air = clampf((float)(t - 290) / 64, 0, 1), jump = 4 * air * (1 - air);  // they go in before us; a jump, for fun
+    if (me != NULL) {  // the same way in, from where they are
+        spot3_t p;
+        if (!space_spot(me->x, me->y, me->ahead, &p)) return;
+        COST(C_FRIENDS, inks(0xE8246E, 0.06f); duck = me->duck;
+             ride_draw(false);
+             draw_team(p.x, p.y + 18 - 30 * sinf(clampf(d * 1.7f, 0, 1) * PI) - away * 70, me->size * (1 - away * 0.76f), me->tilt + d * d * 1.2f);
+             duck = 0; ride_draw(true));
+        return;
+    }
     COST(C_FRIENDS, inks(0xE8246E, 0.06f);
          if (d < 0.3f) draw_papers(0.022f);
          draw_team(200 + bank * 46, 196 + 3 * sinf((float)tick * 0.07f) - 30 * sinf(clampf(d * 1.7f, 0, 1) * PI) - away * 70 - jump * 58, 1 - away * 0.76f, bank * 0.8f + d * d * 1.2f - 0.5f * sinf(air * 2 * PI) * (1 - air)));
@@ -776,7 +793,7 @@ static void draw_grid(void) {
 
 #define TEX_W    512  // all around; the floor is the middle of the world
 #define TEX_H    256
-#define PER_UNIT 20   // rows of the world for a depth as long as the tunnel's radius
+#define PER_UNIT per_unit  // rows of the world for a depth as long as the tunnel's radius
 #define LEAD     190  // rows below the world, where the grid turns into earth
 #define FAR      11.5f
 #define LEVELS   32
@@ -889,15 +906,19 @@ static uint8_t wall[BLOCKS_Y + 1][BLOCKS_X + 1];      // how far it is there, in
 static float  ring_z[RINGS], ring_x[RINGS], ring_y[RINGS];
 static float  light;  // of the world outside, 0 to 1
 static spot_t lens;   // how much the camera looks aside
+static spot_t aside;  // and how far it is from the middle, the other way around
+static spot_t middle; // of the tunnel, where we are
+static float  rolled;
 
 static void rings_make(void) {
     const spot_t here = shaft(along), next = shaft(along + 2.4f);
     const float  sx = (next.x - here.x) / 2.4f, sy = (next.y - here.y) / 2.4f;
-    lens = (spot_t){sx, sy};
+    lens = (spot_t){sx, sy}, middle = here, aside = (spot_t){bank * 0.25f, 0.22f};
+    if (riding) aside = (spot_t){-ride_now()->look_x, -ride_now()->look_y};
     for (int i = 0; i < RINGS; i++) {
         const float  z = (float)i * (0.36f + (float)i * 0.0218f);  // to 11.3
         const spot_t c = shaft(along + z);
-        ring_z[i] = z, ring_x[i] = c.x - here.x - sx * z + bank * 0.25f, ring_y[i] = c.y - here.y - sy * z + 0.22f;
+        ring_z[i] = z, ring_x[i] = c.x - here.x - sx * z + aside.x, ring_y[i] = c.y - here.y - sy * z + aside.y;
     }
 }
 static inline int ray(hit_t* h, float dx, float dy, float wave, float hits) {
@@ -993,7 +1014,7 @@ static void draw_year(int layer, float roll, bool before_us) {
     if (z < 0.32f || z > 9 || (z < 1.35f) != before_us) return;
     const float    c = cosf(roll), n = sinf(roll), cell = 0.052f, burst = soft((1.75f - z) / 1.3f);
     const spot_t   here = shaft(along), there = shaft(along + z);
-    const float    mx = there.x - here.x - lens.x * z + bank * 0.25f, high = there.y - here.y - lens.y * z + 0.22f, my = high - 0.44f;
+    const float    mx = there.x - here.x - lens.x * z + aside.x, high = there.y - here.y - lens.y * z + aside.y, my = high - (riding ? 0.6f : 0.44f);
     const uint32_t face = mix(layers[layer].stain[layer & 1], 0xFFF0D0, 0.35f), fog = 0x08030E;
     const float    far = clampf(z / 9, 0, 1);
     char           text[4];
@@ -1005,7 +1026,7 @@ static void draw_year(int layer, float roll, bool before_us) {
             const int x = i & 31, y = i >> 5;
             if (!(term_bits(text[x >> 3])[x & 7] >> y & 1)) continue;
             const uint32_t h = hash(i, layer);
-            const float    ox = ((float)x - 15.5f) * cell, oy = ((float)y - 3.5f) * cell - 0.44f, far_out = 1 + burst * burst * (1.1f + (float)(h & 255) / 160);
+            const float    ox = ((float)x - 15.5f) * cell, oy = ((float)y - 3.5f) * cell - (riding ? 0.6f : 0.44f), far_out = 1 + burst * burst * (1.1f + (float)(h & 255) / 160);
             const float    turn = burst * ((float)(h >> 8 & 255) / 32 - 4), half = cell * (0.52f - 0.3f * burst), tc = cosf(turn) * half, tn = sinf(turn) * half;
             const float    px = mx + ox * far_out, py = high + oy * far_out + (far_out - 1) * 0.25f;
             spot_t         q[4];
@@ -1060,18 +1081,77 @@ static float loop_now(void) {  // they ride up the wall, over the roof and down:
     return 2 * PI * (a > 0 && a < 1 ? soft(a) : b > 0 && b < 1 ? -soft(b) : 0);
 }
 static void draw_shaft(void) {
-    const float in = soft((float)t / 70), loop = loop_now(), roll = bank * 0.9f + (1 - in) * 1.2f - sinf(loop) * 0.35f;  // as they fell in
+    const float in = soft((float)t / 70), loop = riding ? 0 : loop_now(), roll = bank * (riding ? 0.3f : 0.9f) + (1 - in) * 1.2f - sinf(loop) * 0.35f;  // as they fell in
     light = soft((along - ALL + 13) / 13);
     haze = 0xFFF4C8, hazy = clampf((along - ALL + 1.6f) / 1.5f, 0, 1);
     COST(C_TUNNEL, draw_tunnel(roll));
-    COST(C_YEARS, draw_motes(roll); for (int l = 0; l < LAYERS; l++) draw_year(l, roll, false));
+    COST(C_YEARS, if (!riding) draw_motes(roll); for (int l = 0; l < LAYERS; l++) draw_year(l, roll, false));
     const float   out = soft((along - ALL + 3) / 3);
     const layer_t* l = &layers[(half_of(row_here() < WORLD_H ? row_here() : WORLD_H - 1) + 1) / 2 > 0 ? (half_of(row_here() < WORLD_H ? row_here() : WORLD_H - 1) - 1) / 2 : 0];
     COST(C_FRIENDS, inks(mix(l->dirt[0], 0xFFF4C8, light), 0.2f + light * 0.15f);
+         if (riding) {
+             const ride_t* me = ride_now();
+             spot3_t       p  = {200, 120, 1, 1, 0};
+             rolled = roll, duck = me->duck;
+             space_spot(me->x, me->y, me->ahead, &p);
+             ride_draw(false);
+             draw_team(p.x, p.y + 16 - out * 30 - (1 - in) * 50, me->size * (1 - 0.45f * out) * (0.3f + 0.7f * in), me->tilt + (1 - in) * 1.2f);
+             duck = 0;
+             ride_draw(true);
+         } else {
          if (t > 60) draw_papers(0.022f);
          draw_team(200 + bank * 74 - sinf(loop) * 104, 200 + 4 * sinf((float)tick * 0.06f) - fabsf(bank) * 26 - out * 60 - (1 - in) * 74 - (1 - cosf(loop)) * 78,
-                   0.94f - 0.5f * out - 0.7f * (1 - in) - 0.1f * (1 - cosf(loop)), bank * 1.15f + (1 - in) * 1.2f + loop));
+                   0.94f - 0.5f * out - 0.7f * (1 - in) - 0.1f * (1 - cosf(loop)), bank * 1.15f + (1 - in) * 1.2f + loop);
+         });
     COST(C_YEARS, for (int i = 0; i < LAYERS; i++) draw_year(i, roll, true));
+}
+
+// ---- For ride.c: where things are, and what it draws with
+
+bool space_spot(float x, float y, float ahead, spot3_t* to) {
+    if (scene == GRID) {
+        const vec_t p = seen(road(along + ahead) + x, y, along + ahead);
+        if (p.z < 0.3f) return false;
+        const spot_t s = project(p, F);
+        *to = (spot3_t){s.x, s.y, F * v.k / p.z, eye[0][0], eye[1][0]};
+        return true;
+    }
+    if (ahead < 0.3f) return false;
+    const spot_t there = shaft(along + ahead);
+    const float  c = cosf(rolled), n = sinf(rolled), s = F * v.k / ahead;
+    x += there.x - middle.x - lens.x * ahead + aside.x, y += there.y - middle.y - lens.y * ahead + aside.y;
+    *to = (spot3_t){v.cx + (x * c - y * n) * s, v.cy + (y * c + x * n) * s, s, c, n};
+    const int gx = (int)to->x >> 3, gy = (int)to->y >> 3;  // behind a bend?
+    return !(to->x >= 0 && to->y >= 0 && gx < BLOCKS_X && gy < BLOCKS_Y && (float)wall[gy][gx] < ahead * 20 - 12);
+}
+int space_layer(float z) {
+    const int row = WORLD_H + LEAD - (int)(z * PER_UNIT), half = half_of(row < 0 ? 0 : row >= WORLD_H ? WORLD_H - 1 : row);
+    return half == 0 ? 0 : (half - 1) / 2;
+}
+void space_mouth(float* x, float* y) {
+    *x = mouth.x, *y = mouth.y;
+}
+void space_quad(const float xy[8], uint32_t colour) {
+    const spot_t c[4] = {{xy[0], xy[1]}, {xy[2], xy[3]}, {xy[4], xy[5]}, {xy[6], xy[7]}};
+    quad(c, rgb(colour));
+}
+void space_disc(float x, float y, float r, uint32_t colour) {
+    disc(x, y, r, rgb(colour));
+}
+void space_box(int x0, int y0, int x1, int y1, uint32_t colour) {
+    for (int y = y0 < v.y0 ? v.y0 : y0; y < (y1 > v.y1 ? v.y1 : y1); y++) span(y, x0, x1, rgb(colour));
+}
+uint32_t space_mix(uint32_t a, uint32_t b, float part) {
+    return mix(a, b, part);
+}
+float space_kick(void) {
+    return kick();
+}
+void space_confetti(float x, float y, int n) {  // from a place of the screen
+    for (int i = 0; i < n; i++) paper_new((vec_t){(x - 200) * 1.5f / F, (y - 120) * 1.5f / F, 1.5f}, (vec_t){(unit() - 0.5f) * 0.03f, (unit() - 0.65f) * 0.03f, -0.006f}, 36);
+}
+void space_papers(void) {
+    draw_papers(0.02f);
 }
 
 // ---- The third: the hotel. Its drawing is flat; this gives each line a depth
@@ -1370,6 +1450,7 @@ void space_draw(uint16_t* screen, int camera) {
     if (zoom >= ZOOM_T) {
         whole(screen);
         draw_scene();
+        if (riding) ride_signs(scene, t);
     } else {
         flat_make(camera);
         if (zoom == 0) {
@@ -1427,6 +1508,7 @@ void space_draw(uint16_t* screen, int camera) {
 
 static void scene_start(int which) {
     scene = which, t = 0, along = 0;
+    if (riding) ride_scene(which);
     if (which == HOTEL) {
         sound_event(SOUND_FOUND);
         for (int i = 0; i < PAPERS; i++) {  // and what it took along
@@ -1442,7 +1524,8 @@ void space_init(void) {
     sky_make();
 }
 void space_reset(void) {
-    on = leaving = false, zoom = fallen = 0;
+    on = leaving = riding = false, zoom = fallen = 0;
+    ride_stop();
 }
 bool space_on(void) {
     return on;
@@ -1453,17 +1536,28 @@ bool space_rests(void) {
 int space_dimensions(void) {
     return on && !leaving ? 3 : 2;
 }
+static void film_flight(void) {  // nobody steers
+    riding = false, grid_t = 12 * 60, per_unit = 20;
+}
+void space_ride(void) {
+    if (!on) space_go(true);
+    leaving = false, riding = true, grid_t = 1640, per_unit = 12;
+    ride_start();
+    scene_start(GRID);
+}
 void space_go(bool deep) {
     if (!deep) {
         if (on) leaving = true;
+        ride_stop();
         if (zoom >= ZOOM_T) stale = true;  // somebody may have changed the world
         return;
     }
     if (on) {
-        if (scene == HOTEL && t > HOTEL_T - REST_T) scene_start(GRID);  // it was over: again
+        if ((scene == HOTEL && t > HOTEL_T - REST_T) || (riding && leaving)) film_flight(), scene_start(GRID);  // it was over: again
         leaving = false;
         return;
     }
+    film_flight();
     on = true, leaving = false, stale = true, zoom = 0, bank = bank_v = 0;
     memset(paper, 0, sizeof(paper)), memset(old_bank, 0, sizeof(old_bank));
     own = !badger_screen(&tv_x, &tv_y, &tv_w, &tv_h);
@@ -1491,11 +1585,22 @@ void space_step(void) {
     if (zoom == 0) return;
     t++;
     float lean = 0;
-    if (scene == GRID) {
+    if (riding) {
+        if (tick % 5 == 0 && scene != HOTEL) paper_new((vec_t){(team.x - 200 + (unit() - 0.5f) * 60) * 1.6f / F, (team.y - 112) * 1.6f / F, 1.6f}, (vec_t){(unit() - 0.5f) * 0.016f, 0.004f + unit() * 0.008f, -0.02f}, 44);
+        ride_step(scene, along, scene == GRID ? (float)(GRID_T - RISE) * PACE : ALL);
+        if (scene != HOTEL) lean = ride_now()->lean;
+    }
+    if (riding && scene == GRID && t <= GRID_T - RISE) {  // the clock is the way that they went
+        const float end = (float)(GRID_T - RISE) * PACE;
+        along += ride_now()->pace;
+        t = along >= end ? GRID_T - RISE : (int)(along / PACE);
+        if (along > end) along = end;
+        papers_step(0);
+    } else if (scene == GRID) {
         along += PACE;
-        lean = t < GRID_T ? (road(along + 5) - 2 * road(along + 3) + road(along + 1)) * 2.6f : 0;
+        if (!riding) lean = t < GRID_T ? (road(along + 5) - 2 * road(along + 3) + road(along + 1)) * 2.6f : 0;
         if (tick % 4 == 0) paper_new((vec_t){(unit() - 0.5f) * 0.8f + bank * 0.3f, 0.82f, 1.5f}, (vec_t){(unit() - 0.5f) * 0.012f, -0.002f - unit() * 0.006f, -0.016f}, 80);
-        if (t == 354) {  // and down
+        if (t == 354 && !riding) {  // and down
             sound_event(SOUND_LAND);
             for (int i = 0; i < 24; i++) paper_new((vec_t){(unit() - 0.5f) * 0.7f + bank * 0.3f, 0.6f, 1.5f}, (vec_t){(unit() - 0.5f) * 0.05f, -0.004f - unit() * 0.016f, -0.008f}, 50);
         }
@@ -1506,10 +1611,10 @@ void space_step(void) {
         else if (t > GRID_T) fetch(WORLD_H + LEAD, 4);
         if (t >= GRID_T + DIVE_T) scene_start(TUNNEL);
     } else if (scene == TUNNEL) {
-        along += ALL / TUNNEL_T * (0.85f + 0.3f * kick());
+        along += riding ? ride_now()->pace : ALL / TUNNEL_T * (0.85f + 0.3f * kick());
         const spot_t a = shaft(along), b = shaft(along + 1.2f), c = shaft(along + 2.4f);
-        lean = (a.x - 2 * b.x + c.x) * 0.9f;
-        if (tick % 4 == 0) paper_new((vec_t){(unit() - 0.5f) * 0.8f + bank * 0.5f, 0.84f, 1.5f}, (vec_t){(unit() - 0.5f) * 0.012f, -0.002f - unit() * 0.008f, -0.014f}, 80);
+        if (!riding) lean = (a.x - 2 * b.x + c.x) * 0.9f;
+        if (tick % 4 == 0 && !riding) paper_new((vec_t){(unit() - 0.5f) * 0.8f + bank * 0.5f, 0.84f, 1.5f}, (vec_t){(unit() - 0.5f) * 0.012f, -0.002f - unit() * 0.008f, -0.014f}, 80);
         papers_step(0);
         fetch(row_here(), 8);
         if (along >= ALL) scene_start(HOTEL);
@@ -1519,7 +1624,8 @@ void space_step(void) {
         papers_step(t < 90 ? 0.0006f : 0);
         if (t >= HOTEL_T && !leaving) space_go(false);
     }
-    bank_v += (clampf(lean, -0.45f, 0.45f) - bank) * 0.012f - bank_v * 0.13f;
+    if (riding && scene != HOTEL) bank_v += (lean - bank) * 0.05f - bank_v * 0.3f;  // it must obey
+    else bank_v += (clampf(lean, -0.45f, 0.45f) - bank) * 0.012f - bank_v * 0.13f;
     bank += bank_v;
     old_bank[tick & 63] = bank;
 #ifdef SPACE_TIMER

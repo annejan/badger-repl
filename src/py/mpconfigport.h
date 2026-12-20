@@ -10,6 +10,7 @@
 #define MICROPY_ENABLE_GC         (1)
 #define MICROPY_PY_GC             (1)
 #define MICROPY_MODULE_BUILTIN_INIT (1)  // import this
+#define MICROPY_MODULE_ATTR_DELEGATION (1)  // world.score = 9999
 #define MICROPY_FLOAT_IMPL        (MICROPY_FLOAT_IMPL_FLOAT)
 #define MICROPY_PY_SYS_PLATFORM   "badger"
 #define MICROPY_HELPER_REPL       (1)

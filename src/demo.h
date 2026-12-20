@@ -16,6 +16,7 @@
 
 // Keys are characters, and these
 enum { KEY_ENTER = '\n', KEY_BACKSPACE = 8, KEY_TAB = 9, KEY_BREAK = 3, KEY_LEFT = 256, KEY_RIGHT, KEY_UP, KEY_DOWN, KEY_FILM };
+#define KEY_LET_GO 512  // added to an arrow: it is not held any more. Who does not ask for it never sees it
 
 void demo_init(bool headless);             // headless: every line is done before the next frame
 void demo_frame(uint16_t* rgb565);         // 60 times a second; SCREEN_W x SCREEN_H, or NULL: nothing is drawn

@@ -56,13 +56,13 @@ static mp_obj_t help(size_t n, const mp_obj_t* a) {  // whatever it is about
     mp_printf(&mp_plat_print,
         "b = Badger()  b.dig()  b.left(50)  b.jump()\n"
         "b.say('hi')  b.hat()  b.stop()\n"
-        "import world  world.years()  world.gravity(-1)\n"
+        "import world  world.years()  world.tilt()\n"
         "world.fill(world.sand, 0, 0, 400, 50)\n"
         "world.blob(world.fire, 200, 50, 20)\n"
         "import beat  beat.song(3) beat.show() beat.stop()\n"
         "beat.play('kick', 'x..x..x.')  beat.tempo(140)\n"
         "import snake  snake.play()  snake.feed('hi')\n"
-        "world.sign('you')  world.fireworks()  world.tilt()\n"
+        "world.ride()  world.sign('you')  world.fireworks()\n"
         "ate a word? snake.burp()  snake.friend()  F1: film\n"
         "dig up is not a command\n");
     return mp_const_none;

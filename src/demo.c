@@ -15,6 +15,7 @@
 #include "plat.h"
 #include "play.h"
 #include "repl.h"
+#include "ride.h"
 #include "score.h"
 #include "show.h"
 #include "snake.h"
@@ -125,6 +126,10 @@ int demo_camera(void) {
 }
 void demo_key(int key) {
     plat_lock();
+    if (ride_key(key)) {  // an arrow steers, and the prompt never sees it
+        plat_unlock();
+        return;
+    }
     idle = 0;
     if (key == KEY_FILM) {
         film_start();
@@ -136,6 +141,7 @@ void demo_key(int key) {
         somebody = true;
         while (pecked > 0) term_key(KEY_BACKSPACE), pecked--;  // hers: it was only to get food
         comes = false, pause = 0;
+        if (!space_on()) ride_typed();
         if (playing) {  // somebody wants to type: the prompt is theirs
             playing = false;
             while (letter > 0) term_key(KEY_BACKSPACE), letter--;
@@ -181,9 +187,31 @@ static void she_types(void) {
     snake_wait();
     pecked = 0, comes = false, pause = 30 * FPS, n++;
 }
+// After a ride: the score, as Python says it
+static bool ride_types(void) {
+    const char* line = ride_line();
+    if (line == NULL) return false;
+    idle = 0;
+    if (!term_ready() || repl_busy()) return true;
+    if (pecked == 0 && term_line()[0] != '\0') {  // somebody's own line stands there
+        ride_typed();
+        return false;
+    }
+    if (frame % 4 != 0) return true;
+    const char c = line[pecked];
+    if (c != '\0') {
+        term_key(c), pecked++;
+        return true;
+    }
+    pecked = 0;
+    ride_typed();
+    term_key(KEY_ENTER);
+    return true;
+}
 static void film_step(void) {
     if (!playing) {
         if (space_on() || play_on() || finale_on()) return;  // nothing is too late in there
+        if (ride_types()) return;
         const int long_ago = ++idle - (somebody ? 2 * AGAIN : AGAIN);
         calm               = snake_rides() ? calm + 1 : 0;  // it ends with the two of them, not in the middle of her meal
         if (long_ago > 30 * FPS || (long_ago > 0 && !comes && (calm > 4 * FPS || snake_length() == 0 || long_ago > 15 * FPS))) film_start();
