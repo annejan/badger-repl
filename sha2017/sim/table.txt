@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Anne Jan Brouwer
+# SPDX-License-Identifier: MIT
+# What the Tanmatsu would say, for sim/sim --script: milliseconds, then a line
+0 sleep
+300 hello
+6500 dig 120
+7000 dig 130
+8200 dig 200
+8800 dig 190
+10000 fall 150 600
+17000 land
+20000 snek 0
+21000 line >>> world.dimensions(3)
+52000 line >>> b.dig()
+57000 line >>> world.gravity(-1)
+64000 beat 0
+64500 beat 1
+65000 beat 2
+65500 beat 3
+66000 keep
+79000 unplug

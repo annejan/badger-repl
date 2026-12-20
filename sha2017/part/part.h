@@ -1,0 +1,16 @@
+// SPDX-FileCopyrightText: 2026 Anne Jan Brouwer
+// SPDX-License-Identifier: MIT
+//
+// The first badge's part in the demo. One thread calls all of this.
+
+#pragma once
+
+#include "words.h"
+
+void part_start(void);                // draws nothing: the old picture stays
+void part_event(const event_t* e);    // from the cable
+void part_touch(void);                // a finger: it plays its part alone
+void part_tick(unsigned ms);          // often, at least every 20 ms; ms counts up from the start
+bool part_resting(void);              // a picture stands and nothing more comes of itself
+const char* part_scene(void);         // for the simulator
+const char* part_alone(void);         // the last line it told itself, or ""

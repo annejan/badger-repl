@@ -1,0 +1,13 @@
+# SPDX-FileCopyrightText: 2026 Anne Jan Brouwer
+# SPDX-License-Identifier: MIT
+build/
+sdkconfig
+sdkconfig.old
+sim/sim
+sim/test
+sim/sim-asan
+*.mp4
+# A copy of a badge's flash holds its owner's Wi-Fi password
+*.bin
+__pycache__/
+sim/drivers

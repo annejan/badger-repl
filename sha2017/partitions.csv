@@ -1,0 +1,7 @@
+# SPDX-FileCopyrightText: 2026 Anne Jan Brouwer
+# SPDX-License-Identifier: MIT
+# nvs is where the badge's own firmware has it, with the owner's settings and
+# Wi-Fi password: we only read one number there (which panel), so it is readonly.
+# Name,   Type, SubType, Offset,  Size,   Flags
+nvs,      data, nvs,     0x9000,  0x4000, readonly
+factory,  app,  factory, 0x10000, 1536K,

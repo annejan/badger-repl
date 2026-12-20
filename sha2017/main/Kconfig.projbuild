@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 Anne Jan Brouwer
+# SPDX-License-Identifier: MIT
+menu "SHA2017 badge"
+
+config SHA_LEDS_RGB
+    bool "The lights are WS2812: no white in them"
+    default n
+    help
+        The owners soldered them on. Most got SK6812 with a yellow half (RGBW).
+        With the wrong answer the colours run from lamp to lamp.
+
+config SHA_INK_CAREFUL
+    bool "Switch the panel's voltages off after every picture"
+    default n
+    help
+        As the firmware of 2018 did (0x22 = C7). Slower, but proven on the badge.
+        Without it they stay on while something moves (C4), as in the datasheet's
+        partial update. That was never tried on a badge by us.
+
+endmenu
