@@ -12,6 +12,9 @@
 //   land         he is down
 //   snek X       she comes in
 //   line TEXT    somebody typed this
+//   type TEXT    the line so far, at each key; `line` ends it
+//   burrow       he is loose; after it `dig X` sends him there
+//   card         the test card, for a camera; see tools/card.py
 //   beat N       the music; on every fourth the motor goes too
 //   keep         the last picture
 //   play         all of it, without anybody else
@@ -24,7 +27,7 @@
 
 #define WORDS_TEXT 37  // characters of a typed line that fit on the screen
 
-typedef enum { W_NONE, W_HELLO, W_SLEEP, W_DIG, W_FALL, W_LAND, W_SNEK, W_LINE, W_BEAT, W_KEEP, W_PLAY } word_t;
+typedef enum { W_NONE, W_HELLO, W_SLEEP, W_DIG, W_FALL, W_LAND, W_SNEK, W_LINE, W_BEAT, W_KEEP, W_PLAY, W_TYPE, W_BURROW, W_CARD } word_t;
 
 typedef struct {
     word_t word;

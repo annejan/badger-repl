@@ -13,7 +13,9 @@
 #include <math.h>
 #include <string.h>
 
+#include "burrow.h"
 #include "drawings.h"
+#include "flow.h"
 #include "pen.h"
 #include "plat.h"
 #include "waves2018.h"
@@ -29,6 +31,7 @@ static int dice(int n) {
 
 static uint8_t was[INK_BYTES], next[INK_BYTES];  // what stands there, what comes; black is 0
 static bool    known;                            // whether `was` is true
+static uint8_t a[INK_BYTES], b[INK_BYTES];       // to make the two memories in; nobody keeps them. Memory is short here
 
 // Two pictures in one refresh: A (the bones) comes up in white on black and stays
 // for a second, then the paper turns white and B (he) is left. The last pushes are shared
@@ -65,7 +68,6 @@ static void drive(const uint8_t* a, const uint8_t* b, const wave_t* w, int flags
 // Gives some of it back; false: nobody is owed much
 static bool settle(void) {
     static const wave_t WAVE_SETTLE[] = {{15, 0x24}, {0, 0}};  // A=0 B=1 to black, A=1 B=0 to white
-    static uint8_t a[INK_BYTES], b[INK_BYTES];
     int many = 0;
     memset(a, 0xFF, sizeof(a)), memset(b, 0xFF, sizeof(b));
     for (int y = 0; y < INK_H; y++)
@@ -82,10 +84,16 @@ static void show(const wave_t* w, int flags) {
     memcpy(was, next, sizeof(was));
     known = true;
 }
+// One frame on the way to the sheet; false: it stands there
+static bool flow(void) {
+    const bool more = flow_plan(a, b, owed) > 0;
+    if (more) drive(a, b, WAVE_FLOW, 0);
+    pen_plane(was, 3);
+    return more;
+}
 // Greys come up like a Polaroid: breath 0 to 3, light stops after the second
 #define BREATHS 4
 static void breathe(int n) {
-    static uint8_t a[INK_BYTES];
     memset(next, 0xFF, sizeof(next));
     memset(a, 0xFF, sizeof(a));
     for (int y = 0; y < INK_H; y++)
@@ -129,13 +137,13 @@ static void hush(void) {
 
 // ---- what is wanted
 
-enum { NOTHING, ASLEEP, DIG, BREAK, FALLS, DARK, SKETCH, SNEK, PAGE, LAYERS, KEEP, KEPT, SCENES };
-static const char* const name[SCENES] = {"nothing", "asleep", "dig", "break", "falls", "dark", "sketch", "snek", "page", "layers", "keep", "kept"};
+enum { NOTHING, ASLEEP, DIG, BREAK, FALLS, DARK, SKETCH, SNEK, PAGE, LAYERS, KEEP, KEPT, BURROW, CARD, SCENES };
+static const char* const name[SCENES] = {"nothing", "asleep", "dig", "break", "falls", "dark", "sketch", "snek", "page", "layers", "keep", "kept", "burrow", "card"};
 
 static int  scene, step;
 static bool resting;
 static int  digs, dig_x, hole;                 // scratches not yet seen; where
-static bool to_sleep, to_fall, to_land, to_keep, to_snek;
+static bool to_sleep, to_fall, to_land, to_keep, to_snek, to_burrow, to_card;
 static unsigned fall_at;
 
 #define TYPED 6
@@ -144,6 +152,8 @@ static int  typeds;
 #define OLD 5
 static char old[OLD][WORDS_TEXT + 1];           // lines that lie there, the newest first
 static int  olds;
+static char live[WORDS_TEXT + 1];              // and one that is being typed
+static bool living;
 
 static bool told;  // that it waits
 static int go(int to) {
@@ -289,15 +299,14 @@ static int dig(int n) {
 // ---- 3: the X-ray
 
 static int breaks(int n) {
-    static uint8_t bones[INK_BYTES];
     if (n == 0) {
         to_fall = false;
         hush(), buzz(0, 650);
         for (int i = 0; i < LEDS; i++) kick(i, WHITE, 1);
         kick_at((float)hole, WHITE, 1.4f), lamps(WHITE, 0.55f), haste = 0.03f;
-        pen_clear(0), pen_art(BONES, place(0, 0, 1)), pen_art(CHIP, place(0, 0, 1)), pen_plane(bones, 3);
+        pen_clear(0), pen_art(BONES, place(0, 0, 1)), pen_art(CHIP, place(0, 0, 1)), pen_plane(a, 3);  // the bones
         pen_clear(0), pen_art(FALL, place(0, 0, 1)), pen_plane(next, 3);
-        drive(bones, next, WAVE_XRAY, 0);
+        drive(a, next, WAVE_XRAY, 0);
         memcpy(was, next, sizeof(was)), known = true;
         return 450;
     }
@@ -500,7 +509,7 @@ static int page(int n) {  // they sit there until something comes
     if (n == 0) say("ready");
     resting = true;
     if (brought) to_snek = false;
-    if (!to_snek && !typeds) return 20;
+    if (!to_snek && !typeds && !living) return 20;
     resting = false;
     return go(to_snek ? SNEK : LAYERS);
 }
@@ -519,6 +528,11 @@ static void press(int top) {
                 if (deep[v][x / 8] >> (x & 7) & 1) sheet[y][x] = 3;
     }
 }
+static void take(void) {  // the line that waits longest
+    memcpy(old[0], typed[0], sizeof(old[0]));
+    memmove(typed[0], typed[1], sizeof(typed[0]) * (TYPED - 1));
+    typeds--;
+}
 static int layers(int n) {
     static int letters, at, lines;  // since the last quake
     if (n == 0 || at == 0) {  // one more
@@ -528,7 +542,7 @@ static int layers(int n) {
                 for (int x = 0; x < INK_W; x++)
                     if (sheet[y][x] == 3) deep[y][x / 8] |= (uint8_t)(1 << (x & 7));
         }
-        if (!typeds) {
+        if (!typeds && !living) {
             if (!told) say("ready"), told = true;
             resting = true;
             return 20;
@@ -536,9 +550,9 @@ static int layers(int n) {
         resting = false;
         olds = olds < OLD ? olds + 1 : OLD;
         memmove(old[1], old[0], sizeof(old[0]) * (OLD - 1));
-        memcpy(old[0], typed[0], sizeof(old[0]));
-        memmove(typed[0], typed[1], sizeof(typed[0]) * (TYPED - 1));
-        typeds--, letters = 0, at = 1, told = false, lines++;
+        if (living) old[0][0] = 0;
+        else take();
+        letters = living, at = 1, told = false, lines++;
         lamps(EMBER, 0.5f), haste = 0.06f, buzz(0, 130);
         pen_clear(0);
         int y = THICK[1];
@@ -557,15 +571,19 @@ static int layers(int n) {
         return 60;
     }
     if (at == 1) {
-        const int wide = strlen(old[0]) <= 18 ? 2 : 1;
+        static bool hand;  // somebody types it; else it comes a letter with every frame
+        if (letters <= 1) hand = living, flow_start(was);
+        if (hand && living) strcpy(old[0], live);
+        else if (hand && typeds) take(), hand = false, letters = WORDS_TEXT;
+        else if (hand) hand = false, letters = WORDS_TEXT;  // it never came
+        const int length = (int)strlen(old[0]), wide = length <= 18 ? 2 : 1;
         char      part[WORDS_TEXT + 1];
-        letters += 2 * 2 / wide;
-        strncpy(part, old[0], sizeof(part));
-        if (letters < (int)sizeof(part)) part[letters] = 0;
-        pen_text(4, 5, part, wide, 16, 3);
-        kick_at((float)(4 + (int)strlen(part) * 8 * wide), GOLD, 0.7f);
-        show(WAVE_FASTEST, WAVE_PARTIAL);
-        if (letters >= (int)strlen(old[0])) at = 2;
+        letters = hand ? 2 : letters + 1;
+        memcpy(part, old[0], sizeof(part));
+        if (!hand && letters < length) part[letters] = 0;
+        pen_box(0, 0, INK_W, 23, 0), pen_text(4, 5, part, wide, 16, 3);
+        if (hand || letters <= length) kick_at((float)(4 + (int)strlen(part) * 8 * wide), GOLD, 0.7f);
+        if (!flow() && !hand && letters >= length) at = 2;
         return 0;
     }
     at = 0, show(WAVE_INK, 0);
@@ -639,21 +657,114 @@ static int keep(int n) {
     return go(KEPT) + 600;
 }
 static int kept(int n) {
-    (void)n;
+    if (n == 0) digs = 0;
     resting = true;
     if (!digs) return 20;
     resting = false;
     return go(ASLEEP);
 }
+
+// ---- "Please do dig."
+
+static int      pads, dig_to = -1;   // which are held; where the cable sends him
+static unsigned pad_at;              // when one was held last
+static bool     alone_there;         // nobody has touched it yet
+
+static int burrow(int n) {
+    static bool stands;
+    int x, y;
+    if (n == 0) {  // the photograph goes with a bang: there was something under it
+        to_burrow = false, stands = false, digs = 0, dig_to = -1, pad_at = now, olds = 0;
+        for (int i = 0; i < LEDS; i++) kick(i, WHITE, 0.8f);
+        lamps(EMBER, 0.25f), haste = 0.08f, buzz(0, 300);
+        burrow_start(), burrow_paint(), show(WAVE_FULL, 0);
+        return 0;
+    }
+    if (n == 1) flow_start(was);
+    burrow_where(&x, &y);
+    int go = pads;
+    if (digs) {
+        digs = 0, alone_there = false, dig_to = dig_x, pad_at = now;
+    }
+    if (dig_to >= 0) {
+        if (dig_to > x + 8) go = GO_RIGHT;
+        else if (dig_to < x - 8) go = GO_LEFT;
+        else go = GO_DOWN, dig_to = -1;
+        if (now - pad_at > 6000) dig_to = -1;  // there is a stone
+    }
+    if (go) pad_at = now;
+    if (stands) {  // the voltages are off, and it is a picture on paper
+        if (!go) return 20;
+        stands = resting = false;
+    }
+    if (flow()) stands = false;
+    else if (burrow_still() && now - pad_at > 4000) {
+        stands = resting = true, alone_there = false;
+        lamps(OFF, 0), ink_rest(), say("ready");
+        return 20;
+    }
+    // while the panel works, the next picture is made
+    burrow_step(go, alone_there), burrow_paint();
+    if (burrow_bumps()) buzz(0, 45), kick_at((float)x, CANDLE, 0.8f);
+    return 0;
+}
+
+// ---- the test card: how fast is this ink?
+
+// Three rows of 24. Above: 1 to 24 frames to black, on white. In the middle: as many to
+// white, on black. Below: so many to black and as many back. Four corners to find it by
+#define PATCH 12
+static int card(int n) {
+    static unsigned began;
+    if (n == 0) {
+        to_card = false, lamps(OFF, 0), hush();
+        pen_clear(0), show(WAVE_FULL, 0);
+        return 300;
+    }
+    if (n == 1) {
+        show(WAVE_FIRM, 0);
+        return 1000;
+    }
+    const int f = n - 2;
+    if (f == 0) began = now;
+    if (f == 48) {
+        char t[40] = "card: 00.0 ms for a step";
+        const unsigned each = (now - began) * 10 / 48;
+        t[6] = (char)('0' + each / 100 % 10), t[7] = (char)('0' + each / 10 % 10), t[9] = (char)('0' + each % 10);
+        say(t), ink_rest(), say("ready");
+    }
+    if (f >= 48) {
+        resting = true;
+        return 20;
+    }
+    pen_clear(0);  // here: 3 to black, 2 to white
+    for (int k = 0; k < 24; k++) {
+        const int x = 4 + k * PATCH;
+        if (f <= k) pen_box(x, 12, PATCH, 32, 3);
+        pen_box(x, 48, PATCH, 32, f < 24 ? 3 : f - 24 <= k ? 2 : 0);
+        pen_box(x, 84, PATCH, 32, f < 24 ? (f >= 23 - k ? 3 : 0) : f - 24 <= k ? 2 : 0);
+    }
+    for (int i = 0; i < 4; i++)
+        if (f < 24) pen_box(i & 1 ? INK_W - 8 : 0, i & 2 ? INK_H - 8 : 0, 8, 8, 3);
+    memset(a, 0xFF, sizeof(a)), memset(b, 0xFF, sizeof(b));
+    for (int x = 0; x < INK_W; x++)
+        for (int y = 0; y < INK_H; y++)
+            if (sheet[y][x] == 3) a[ink_byte(x, y)] &= (uint8_t)~ink_bit(y);
+            else if (sheet[y][x] == 2) b[ink_byte(x, y)] &= (uint8_t)~ink_bit(y);
+    drive(a, b, WAVE_FLOW, 0);
+    memset(was, 0xFF, sizeof(was)), known = false;  // all shades: nobody can go on from here
+    return 0;
+}
+
 static int nothing(int n) {
     (void)n;
     resting = true;
     if (digs) return go(ASLEEP);
-    if (to_snek || typeds) return go(SKETCH);
+    if (to_snek || typeds || living) return go(SKETCH);
     return 20;
 }
 
-static int (*const scenes[SCENES])(int) = {nothing, asleep, dig, breaks, falls, dark, sketch, snek, page, layers, keep, kept};
+static int (*const scenes[SCENES])(int) = {nothing, asleep, dig, breaks, falls, dark, sketch, snek, page, layers, keep, kept, burrow, card};
 
 // ---- alone
 
@@ -675,7 +786,7 @@ static void happens(const event_t* e) {
         case W_DIG:
             dig_x = e->x < 0 ? INK_W / 2 : e->x;
             if (digs < 3) digs++;
-            if (scene > DIG && scene < KEPT) digs = 0;
+            if (scene > DIG && scene < KEPT) digs = 0;  // in the burrow he goes there
             kick_at((float)dig_x, CANDLE, 1.1f), buzz(0, 60);
             if (scene <= DIG) buzz(130, 60);
             break;
@@ -685,6 +796,7 @@ static void happens(const event_t* e) {
         case W_LINE:
             if (typeds == TYPED) memmove(typed[0], typed[1], sizeof(typed[0]) * (TYPED - 1)), typeds--;  // the oldest one that waits is lost
             memcpy(typed[typeds++], e->text, sizeof(typed[0]));
+            living = false;
             kick_at(INK_W / 2, GOLD, 0.4f);
             break;
         case W_BEAT: {
@@ -694,6 +806,9 @@ static void happens(const event_t* e) {
             break;
         }
         case W_KEEP: to_keep = true; break;
+        case W_TYPE: memcpy(live, e->text, sizeof(live)), living = true; break;
+        case W_BURROW: to_burrow = true, alone_there = true; break;
+        case W_CARD: to_card = true; break;
         default: break;
     }
 }
@@ -715,13 +830,23 @@ void part_touch(void) {
     if (scene != ASLEEP) to_sleep = true, resting = false;
 }
 
+// The story first; when it is over, or when nothing has begun, he can be sent around
+bool part_pad(int to) {
+    if (scene != BURROW && (!to || playing >= 0 || (scene != KEPT && scene != NOTHING))) return pads = 0, false;
+    if (scene != BURROW) to_burrow = true;
+    if (to) alone_there = false;
+    pads = to;
+    return true;
+}
+
 // ---- time
 
 void part_start(void) {
     scene = NOTHING, step = 0, playing = -1;
-    known = resting = brought = to_sleep = to_fall = to_land = to_keep = to_snek = false;
-    digs = typeds = olds = 0, resume = now;
+    known = resting = brought = to_sleep = to_fall = to_land = to_keep = to_snek = to_burrow = to_card = living = false;
+    pads = 0, digs = typeds = olds = 0, resume = now;
     memset(lamp, 0, sizeof(lamp)), lamps(OFF, 0), hush();
+    burrow_make(), flow_start(was);  // they take their memory now: if it is not there, one sees that at the start
     say("ready");
 }
 bool part_resting(void) { return resting && playing < 0; }
@@ -762,8 +887,10 @@ void part_tick(unsigned ms) {
 
     if (ink_busy()) return;
     // these do not wait for the end of a scene
-    if (to_sleep) to_sleep = to_fall = to_land = to_keep = to_snek = brought = false, typeds = digs = 0, change(ASLEEP);
-    else if (to_keep && scene != KEEP) change(KEEP), to_fall = to_land = to_snek = false, typeds = 0;
+    if (to_sleep) to_sleep = to_fall = to_land = to_keep = to_snek = to_burrow = to_card = living = brought = false, typeds = digs = 0, change(ASLEEP);
+    else if (to_card) change(CARD);
+    else if (to_keep && scene != KEEP) change(KEEP), to_fall = to_land = to_snek = living = false, typeds = 0;
+    else if (to_burrow) change(BURROW), to_fall = to_land = to_snek = living = false, typeds = 0;
     else if (to_fall && (int)(now - fall_at) >= 0 && scene != BREAK && scene != FALLS) brought = false, change(BREAK), to_land = to_snek = false;
     else if (to_land && scene <= DIG) change(DARK);
     else if (to_land && scene != BREAK && scene != FALLS) to_land = false;

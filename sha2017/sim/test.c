@@ -28,9 +28,10 @@ void ink_update(const uint8_t a[INK_BYTES], const uint8_t b[INK_BYTES], const wa
     CHECK(n > 0 && n < 120 && a && b);
     wave_charge(w, flags, c);
     for (int i = 0; i < 4; i++) CHECK(abs(c[i]) < 40);
-    until = now + 20u + (unsigned)n * 20u, updates++;
+    until = now + 5u + (unsigned)n * 20u, updates++;
 }
 void ink_rest(void) {}
+void* plat_alloc(size_t size) { return calloc(1, size); }
 void leds_set(const uint8_t rgbw[LEDS][4]) {
     long all = 0;
     for (int i = 0; i < LEDS; i++)
@@ -120,17 +121,42 @@ int main(void) {
     part_touch(), run(90000);
     CHECK(!strcmp(part_scene(), "kept") && part_resting());
 
+    // the arrows: after the story they send him around, before it they are no business of his
+    CHECK(part_pad(0) == false && part_pad(1) == true), run(200);
+    CHECK(!strcmp(part_scene(), "burrow"));
+    for (int i = 0; i < 40; i++) part_pad(1 << i % 4), run(700);
+    CHECK(part_pad(0) == true && !strcmp(part_scene(), "burrow")), run(15000);
+    CHECK(part_resting());
+    const int still = updates;
+    run(5000);
+    CHECK(updates == still);  // what stands needs nothing
+    FEED("dig 20\n"), run(1000);
+    CHECK(updates > still && !part_resting());
+    FEED("sleep\n"), run(6000);
+    CHECK(part_pad(2) == false), run(100);
+    CHECK(!strcmp(part_scene(), "asleep"));
+
+    // typed while one looks, and then taken back
+    FEED("fall 9\nland\n"), run(40000), FEED("line one\n"), run(6000);
+    FEED("type a\ntype ab\n"), run(300), FEED("type abc\n"), run(1500);
+    CHECK(!part_resting());
+    FEED("line abc\n"), run(4000);
+    CHECK(part_resting());
+    FEED("type gone\n"), run(1500), FEED("type\n"), run(1500), FEED("keep\n"), run(12000);
+    CHECK(!strcmp(part_scene(), "kept") && part_resting());
+
     // nobody says land
     FEED("fall\n"), run(40000);
     CHECK(!strcmp(part_scene(), "page"));
 
     // nonsense, in every order and at every moment
-    static const char* const words[] = {"hello", "sleep", "dig 0", "dig 295", "dig", "fall 0", "fall 295 300", "fall 9 9999", "land", "snek", "line >>> while True: pass", "line x", "line 0123456789012345678901234567890123456789", "beat 0", "beat 3", "keep", "play", "rubbish"};
+    static const char* const words[] = {"hello", "sleep", "dig 0", "dig 295", "dig", "fall 0", "fall 295 300", "fall 9 9999", "land", "snek", "line >>> while True: pass", "line x", "line 0123456789012345678901234567890123456789", "beat 0", "beat 3", "keep", "play", "type >>> x", "type", "type 0123456789012345678901234567890", "burrow", "card", "rubbish"};
     srand(2017);
     const int from = updates;
     for (int i = 0; i < 6000; i++) {
-        const char* w = words[rand() % (i % 3 ? 18 : 14)];
+        const char* w = words[rand() % (i % 3 ? 23 : 14)];
         feed(w, strlen(w)), FEED("\n");
+        if (i % 7 == 0) part_pad(rand() % 3 ? 0 : rand() % 16);
         run((unsigned)(rand() % 4 ? rand() % 60 : rand() % 5000));
     }
     for (int i = 0; i < 400000; i++) {

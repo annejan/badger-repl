@@ -28,6 +28,15 @@ on a badge.**
 | The photographer: six lamps, look this way | what the panel still owed itself comes up: everything that stood on it. Then the flash |
 | "10", "2017-2027", `>>> your turn`, "Please do dig." | pull the cable: it stays |
 
+After it, or on a badge where nothing has begun, the four arrows send him around:
+
+![His way through the ground](pictures/burrow.png)
+
+It is the badger and the sand of the Tanmatsu, the same C (`../src/badger.c`, `grains.c`)
+in a ground of 296 x 128 grains. Up turns the whole glass over: the sand pours up and he
+falls after it. His way stays behind him as a ghost. Four seconds without a finger and all
+of it stands, without power.
+
 The panel flashes for a reason only: the rock, the X-ray, the light that goes on, the
 photograph. While people type, every ninth line is an earthquake that cleans the glass.
 
@@ -36,7 +45,8 @@ photograph. While people type, every ninth line is an earthquake that cleans the
 ```
 make                 # gcc and python3
 sim/sim              # says what happens; --shots FOLDER 500 saves pictures
-make video           # ffmpeg: sha2017.mp4, for a phone
+make video           # ffmpeg: sha2017.mp4 and burrow.mp4, for a phone
+sim/sim --script sim/burrow.txt   # he digs; also type.txt and card.txt
 sim/sim --script sim/table.txt   # with lines from the "Tanmatsu"
 make test            # hostile lines, the whole story, the drivers; AddressSanitizer
 ```
@@ -48,6 +58,29 @@ of 20 ms at a time. **How fast a pixel follows is a guess** (the lines with "gue
 `make test` also runs the badge's own drivers against chips that only know their
 datasheets. The tables and the bits in the memory are the same as those of the
 firmware of 2018 (compared byte for byte with its code, once, not in `make test`).
+
+## Ink that does not wait
+
+A pixel of this panel needs some ten frames of 20 ms to turn over, and no trick changes
+that. Until now a picture also waited until the last one stood: 2.5 to 12 a second. In the
+burrow and while a line is typed the panel gets **one frame at a time**, and the ESP32
+keeps how far each pixel is (`part/flow.c`). Each goes its own way, so a new picture can
+come with every frame: 37 a second with the badge's own driver and a panel that keeps to
+its datasheet (`make test`). That leaves out the time that the ESP32 needs to draw; it does
+that while the panel works. Never measured on a badge.
+
+- A thing that moves is grey, because it is gone before its pixels are black. What falls
+  by is pushed for 3 frames at least, or nobody would see it.
+- Each pixel keeps a ledger: frames to black minus frames to white, not more than 30 here.
+  What white got too much of it gets back where the pixel is black and nobody sees it.
+- With ink twice as slow as we think it still works, only paler: `sim/sim --ink-is 2`.
+- Not done, because it was not needed: 100 frames a second (registers 0x3A and 0x3B), and
+  frames for a part of the columns only (0x01 and 0x0F, from 16 lines up).
+
+**The first thing to do with a real badge**: send `card`, take a photo of it without flash,
+and let `tools/card.py` read the two numbers for `part/flow.h` from it. The badge also
+says how long a step really took. With a picture of the simulator it finds 5.2 and 5.7
+where 5.0 and 5.6 are true.
 
 ## The cable
 
@@ -62,7 +95,10 @@ the button beside the USB plug, plays all of it alone.
 | `fall X T` | he breaks through, T ms from now. X-ray 2.5 s, then he falls until `land`, 20 s at most | |
 | `land` | he leaves the screen first (at most 1.5 s); then black, eyes, the pen: 17 s | `ready` |
 | `snek X` | she comes, 10 s | `ready` |
-| `line TEXT` | typed by somebody; 37 characters. 2 to 3 s each, six can wait | `ready` |
+| `line TEXT` | typed by somebody; 37 characters. 1 to 2 s each, six can wait | `ready` |
+| `type TEXT` | the line so far, at each key; it comes up while one types. `line` ends it, an empty one takes it back | |
+| `burrow` | he is loose, and thinks of something himself; `dig X` sends him there | `ready` when he stands |
+| `card` | the test card | `card: 25.0 ms for a step` |
 | `beat N` | lights; on every fourth the motor | |
 | `keep` | the photograph, 10 s | `kept` |
 | `play` | alone | |
@@ -126,7 +162,8 @@ five years, and the show takes about 260.
 ## Files
 
 - `part/`: the part itself, the same C on both sides. `part.c` the scenes, `pen.c` the
-  paper and the pen, `wave.c` the 70 bytes, `words.c` the lines.
+  paper and the pen, `wave.c` the 70 bytes, `words.c` the lines, `flow.c` the ink that does not
+  wait, `burrow.c` the ground that he digs in.
 - `art/strokes.txt`: the drawings, as strokes in the order in which one draws them;
   `tools/strokes.py` makes `part/art.h` of it.
 - `sim/`: the PC. `main/`: the badge.

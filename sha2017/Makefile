@@ -3,9 +3,9 @@
 #
 # The PC side: make, make test, make video. The badge side is idf.py, see README.md
 
-CFLAGS := -O2 -g -Wall -Wextra -Wshadow -Ipart
-PART   := part/part.c part/pen.c part/wave.c part/words.c
-HEADS  := $(wildcard part/*.h) part/art.h
+CFLAGS := -O2 -g -Wall -Wextra -Ipart -I../src -DOWN_GROUND
+PART   := part/part.c part/pen.c part/wave.c part/words.c part/flow.c part/burrow.c ../src/badger.c ../src/grains.c
+HEADS  := $(wildcard part/*.h ../src/*.h) part/art.h
 
 sim/sim: sim/sim.c $(PART) $(HEADS)
 	$(CC) $(CFLAGS) -o $@ sim/sim.c $(PART) -lm
@@ -33,9 +33,12 @@ test: sim/test sim/sim-asan sim/drivers
 	sim/test
 	sim/drivers
 	sim/sim-asan --quiet --ledger
+	sim/sim-asan --script sim/burrow.txt --quiet --ledger
+	sim/sim-asan --script sim/type.txt --quiet --ledger
 
 video: sim/sim
 	tools/video.sh sha2017.mp4
+	tools/video.sh burrow.mp4 --script sim/burrow.txt
 
 clean:
 	rm -f sim/sim sim/drivers sim/test sim/sim-asan

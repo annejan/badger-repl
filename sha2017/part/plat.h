@@ -6,6 +6,7 @@
 #pragma once
 
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
 #include "wave.h"
@@ -23,6 +24,8 @@ bool ink_busy(void);
 // Both memories and a wave. Returns at once; only when not ink_busy()
 void ink_update(const uint8_t a[INK_BYTES], const uint8_t b[INK_BYTES], const wave_t* w, int flags);
 void ink_rest(void);  // its voltages off; the next update switches them on
+
+void* plat_alloc(size_t size);  // big and zeroed, for ever
 
 void leds_set(const uint8_t rgbw[LEDS][4]);
 void motor_set(bool on);

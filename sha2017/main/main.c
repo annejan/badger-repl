@@ -5,12 +5,14 @@
 // (115200, see part/words.h), and at a touch it plays alone. After a start it draws
 // nothing: the picture from before the power went is part of the story.
 
+#include <assert.h>
 #include <string.h>
 
 #include "badge.h"
 #include "driver/gpio.h"
 #include "driver/uart.h"
 #include "esp_check.h"
+#include "esp_heap_caps.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -19,6 +21,11 @@
 #include "part.h"
 #include "plat.h"
 
+void* plat_alloc(size_t size) {
+    void* p = heap_caps_calloc(1, size, MALLOC_CAP_8BIT);
+    assert(p);
+    return p;
+}
 void say(const char* line) {
     uart_write_bytes(UART_NUM_0, line, strlen(line));
     uart_write_bytes(UART_NUM_0, "\r\n", 2);
@@ -70,11 +77,12 @@ void app_main(void) {
         if (now - looked >= 30) {
             looked = now;
             const int t = touch_read(), held = (t < 0 ? 0 : t) | (gpio_get_level(PIN_FLASH) ? 0 : 0x100);
-            if (held & ~before) part_touch();
+            // an arrow that the part wants is no start button
+            if (!part_pad(held >> 4 & 15) && held & ~before) part_touch();
             before = held;
         }
         part_tick(now);
         if (ink_lost() && !told) told = true, say("the panel does not answer");
-        vTaskDelay(pdMS_TO_TICKS(n > 0 ? 1 : 4));
+        vTaskDelay(pdMS_TO_TICKS(1));
     }
 }

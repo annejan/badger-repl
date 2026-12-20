@@ -1,0 +1,19 @@
+0 line >>> import badger
+11000 type >
+11080 type >>
+11160 type >>> b
+11300 type >>> b.
+11420 type >>> b.d
+11540 type >>> b.di
+11700 type >>> b.dig
+11850 type >>> b.dig(
+12000 type >>> b.dig('
+12100 type >>> b.dig('d
+12200 type >>> b.dig('do
+12300 type >>> b.dig('dow
+12400 type >>> b.dig('down
+12550 type >>> b.dig('down'
+12700 type >>> b.dig('down')
+13000 line >>> b.dig('down')
+13100 line True
+20000 hello

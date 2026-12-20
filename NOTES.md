@@ -352,7 +352,10 @@ lines.txt`, or a line with `!` before it on the badge's USB console.
 5. Keep the best scores when the badge goes off?
 
 - `sha2017/`: the first badge's own part, in a simulator of its e-ink; it builds, and
-  has never run on a badge. Its README has the safe first try.
+  has never run on a badge. Its README has the safe first try. Since 2026-12-20 its ink does not wait
+  (the human: "look at speeding up the screen (like we did for BornHack)"): 37 pictures a second on paper, our
+  badger digs there with the arrows, and lines come up while they are typed (`type TEXT`; the Tanmatsu does not
+  send that yet). First thing with a real badge: `card` and a photo, see `sha2017/tools/card.py`.
 - `mch2022/`: the badger digs under the camp of MCH2022, and the FPGA moves the grains. It
   replaced the kite on 2026-12-20, the human: "this kite animation . . is a bit . . meh . . it needs a digging
   badger and all those things", "the grains are prime FPGA material ;-)", and the badge's own intro has
@@ -450,6 +453,13 @@ One bullet each: what, the source, "Badge: yes/no", "Belongs: <file>".
 - The Tanmatsu in its case (Nicolai-Electronics/tanmatsu-mechanical, release 6) is
   120 x 135 x 17.5 mm. Source: the measures of `case.amf`; the points in the STEP
   file give more, do not use those. Badge: no. Belongs: `references/conventions.md`.
+- E-ink (SSD1675, SHA2017): drive one frame at a time with a table of 70 bytes that has one frame, and keep in
+  RAM how far each pixel is. Then pictures come as fast as frames, whatever the ink needs to turn over.
+  Keep a ledger of the charge for each pixel. Source: `sha2017/part/flow.c`. Badge: no (a simulator with
+  guessed ink). Belongs: `references/conventions.md`.
+- A classic ESP32 without PSRAM: 180 KB for fixed variables, and the heap is in pieces: some 50 KB and 110 KB.
+  It links, and then fails at the first big `calloc`. Look at `.dram0.bss` and `.dram0.heap_start` after each
+  build. Source: `sha2017/part/flow.c`. Badge: no (from the ELF). Belongs: `references/conventions.md`.
 - An FPGA beside the CPU (MCH2022, iCE40UP5K): write what it does in C first, let the app and a PC
   program use it, and compare pictures and memory bit for bit in verilator. The story was finished on the
   PC, and the hardware was right on the badge at the first start. Source: `mch2022/model/`,

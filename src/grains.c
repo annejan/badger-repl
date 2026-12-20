@@ -109,6 +109,7 @@ static void earth_make(void) {
     }
 }
 
+#ifndef NO_FIRE
 static void wind_make(void) {
     for (int y = 0; y < 64; y++)
         for (int x = 0; x < WORLD_W; x++) {
@@ -118,6 +119,7 @@ static void wind_make(void) {
             wind[y][x] = (uint8_t)(sharp < 4 ? 4 : sharp > 226 ? 226 : sharp);
         }
 }
+#endif
 
 // ---- The colours ----
 
@@ -208,9 +210,11 @@ static uint8_t hollow(int x, int y) {
 void grains_init(void) {
     world = plat_alloc(WORLD_H * WORLD_W);
     earth = plat_alloc(WORLD_H * WORLD_W);
-    wind  = plat_alloc(64 * WORLD_W);
     earth_make();
+#ifndef NO_FIRE  // a badge with little memory: then nobody may light anything
+    wind = plat_alloc(64 * WORLD_W);
     wind_make();
+#endif
     look_make();
     grains_clear();
 }

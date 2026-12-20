@@ -25,6 +25,7 @@ void bad(const char* what) {
 }
 int64_t esp_timer_get_time(void) { return us += 2; }
 void    vTaskDelay(unsigned ms) { us += ms * 1000LL; }
+void*   plat_alloc(size_t size) { return calloc(1, size); }
 void    say(const char* line) { printf("%7.2f  %s\n", (double)us / 1e6, line); }
 
 // ---- the pins and the panel
@@ -196,6 +197,15 @@ int main(void) {
         for (int k = 0; k < 4; k++)
             if (seen[i][k]) bad("at the end a light is on"), i = LEDS - 1;
     printf("%d updates, %d times to sleep, the motor %d times\n", updates - none, sleeps, hums);
+
+    // one frame at a time, as fast as it goes
+    tell("burrow"), run(3);
+    const int from = updates;
+    run(5);
+    printf("%d pictures a second\n", (updates - from) / 5);
+    if (updates - from < 150) bad("that is too slow");
+    run(60);
+    if (!asleep || !part_resting()) bad("he does not come to rest");
 
     dead = true;  // the cable of the panel comes off
     tell("sleep"), run(30);

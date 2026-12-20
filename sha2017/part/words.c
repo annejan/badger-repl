@@ -29,6 +29,7 @@ bool words_line(const char* line, event_t* e) {
     } known[] = {
         {"hello", W_HELLO, 0, 0}, {"sleep", W_SLEEP, 0, 0}, {"dig", W_DIG, 295, 0}, {"fall", W_FALL, 295, 9999}, {"land", W_LAND, 0, 0},
         {"snek", W_SNEK, 295, 0}, {"line", W_LINE, 0, 0}, {"beat", W_BEAT, 999999, 0}, {"keep", W_KEEP, 0, 0}, {"play", W_PLAY, 0, 0},
+        {"type", W_TYPE, 0, 0}, {"burrow", W_BURROW, 0, 0}, {"card", W_CARD, 0, 0},
     };
     memset(e, 0, sizeof(*e));
     e->x = e->t = -1;
@@ -36,12 +37,12 @@ bool words_line(const char* line, event_t* e) {
         const size_t n = strlen(known[i].name);
         if (strncmp(line, known[i].name, n) || (line[n] && line[n] != ' ')) continue;
         const char* s = line + n;
-        if (known[i].word == W_LINE) {
+        if (known[i].word == W_LINE || known[i].word == W_TYPE) {
             if (*s == ' ') s++;  // one; more are the indent of the line
             size_t k = 0;
             for (; *s && k < WORDS_TEXT; s++) e->text[k++] = *s >= 32 && *s < 127 ? *s : '?';
             while (k && e->text[k - 1] == ' ') e->text[--k] = 0;
-            if (!k) return false;
+            if (!k && known[i].word == W_LINE) return false;  // all of it can be wiped out again
         } else {
             if (known[i].x && !number(&s, known[i].x, &e->x)) return false;
             if (known[i].t && !number(&s, known[i].t, &e->t)) return false;

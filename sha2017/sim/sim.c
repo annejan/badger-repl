@@ -17,9 +17,10 @@
 
 #define FRAME_MS   20    // (296 + 26 lines) x 62 us
 #define POWER_ON   3     // guess: frames until its voltages stand, after a rest
-#define SEND       1     // frames: two memories of 4736 bytes at 20 MHz take 4 ms, then the table
-#define TAU_BLACK  5.0f  // guess: frames to 63 percent
-#define TAU_WHITE  5.6f  // guess: white is a bit slower
+#define SEND_MS    5     // two memories of 4736 bytes at 20 MHz take 4 ms, then the table
+#define TICK_MS    5
+static float TAU_BLACK = 5.0f;  // guess: frames to 63 percent
+static float TAU_WHITE = 5.6f;  // guess: white is a bit slower
 #define TAU_DEEP   45.f  // guess: some grains hardly move: the ghost
 #define DEEP       0.10f // guess: how much of the picture those are
 
@@ -28,17 +29,17 @@
 static uint8_t lut[WAVE_LUT], mem_a[INK_BYTES], mem_b[INK_BYTES];
 static float   grain[INK_H][INK_W], slow[INK_H][INK_W];  // 1 white, 0 black
 static int     charge[INK_H][INK_W];                     // frames to black minus frames to white
-static int     waits, frame_at, frames;                  // until the first; of the wave: now, all
+static int     waits, frame_at, frames;                  // ms until the next frame is over; of the wave: now, all
 static bool    powered;
 static int     updates, worst_frames;
 
-bool ink_busy(void) { return waits > 0 || frame_at < frames; }
+bool ink_busy(void) { return frame_at < frames; }
 void ink_update(const uint8_t a[INK_BYTES], const uint8_t b[INK_BYTES], const wave_t* w, int flags) {
     if (ink_busy()) fprintf(stderr, "an update while the panel is busy\n"), exit(1);
     frames = wave_lut(w, flags, lut);
     if (frames < 0) fprintf(stderr, "a wave does not fit\n"), exit(1);
     memcpy(mem_a, a, INK_BYTES), memcpy(mem_b, b, INK_BYTES);
-    frame_at = 0, waits = SEND + (powered ? 0 : POWER_ON), powered = true, updates++;
+    frame_at = 0, waits = SEND_MS + FRAME_MS * (1 + (powered ? 0 : POWER_ON)), powered = true, updates++;
     if (frames > worst_frames) worst_frames = frames;
 }
 void ink_rest(void) { powered = false; }
@@ -55,12 +56,9 @@ static int volts(int row, int f) {
             }
     return 0;
 }
-static void panel_frame(void) {
-    if (waits > 0) {
-        waits--;
-        return;
-    }
-    if (frame_at >= frames) return;
+static void panel_tick(void) {  // TICK_MS
+    if (frame_at >= frames || (waits -= TICK_MS) > 0) return;
+    waits = FRAME_MS;
     int v[4];
     for (int r = 0; r < 4; r++) v[r] = volts(r, frame_at);
     frame_at++;
@@ -179,6 +177,11 @@ static void paint(void) {
         }
     }
 }
+void* plat_alloc(size_t size) {
+    void* p = calloc(1, size);
+    if (!p) exit(1);
+    return p;
+}
 static void motor_sound(FILE* f) {  // what one hears: there is nothing else on this badge
     static double a;
     for (int i = 0; i < 48000 * FRAME_MS / 1000; i++) {
@@ -203,7 +206,7 @@ static void save(const char* path, bool small) {
 }
 
 static void usage(void) {
-    fprintf(stderr, "usage: sim [--script FILE] [--video FILE] [--sound FILE] [--shots FOLDER MS] [--ink FOLDER MS] [--seconds N] [--quiet] [--ledger]\n"
+    fprintf(stderr, "usage: sim [--script FILE] [--video FILE] [--sound FILE] [--shots FOLDER MS] [--ink FOLDER MS] [--seconds N] [--ink-is TIMES] [--quiet] [--ledger]\n"
                     "Without a script somebody touches it, and it plays alone. A script has lines of \"MS what is said\"; \"unplug\" pulls the cable.\n");
     exit(2);
 }
@@ -218,6 +221,7 @@ int main(int argc, char** argv) {
         else if (!strcmp(argv[i], "--sound") && more) sound = argv[++i];
         else if ((!strcmp(argv[i], "--shots") || !strcmp(argv[i], "--ink")) && i + 2 < argc) small = argv[i][2] == 'i', shots = argv[++i], every = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--seconds") && more) seconds = atoi(argv[++i]);
+        else if (!strcmp(argv[i], "--ink-is") && more) TAU_BLACK *= (float)atof(argv[++i]), TAU_WHITE *= (float)atof(argv[i]);  // slower than everybody thinks
         else if (!strcmp(argv[i], "--quiet")) loud = false;
         else if (!strcmp(argv[i], "--ledger")) ledger = true;
         else usage();
@@ -232,15 +236,14 @@ int main(int argc, char** argv) {
 
     int  before = 0, alone = 0, kept = -1;
     char line[128];
-    int  next = -1, at = 0;
+    int  next = -1, at = 0, held = 0;
     part_start();
     if (!script) {  // the fossil lies there already when the film begins
         event_t e;
         words_line("sleep", &e), part_event(&e);
         do {
             part_tick((unsigned)before);
-            if (before % FRAME_MS == 0) panel_frame();
-            before += 5;
+            panel_tick(), before += TICK_MS;
         } while (!part_resting());
         if (!seconds) seconds = 1000;
     }
@@ -264,6 +267,11 @@ int main(int argc, char** argv) {
             event_t        e;
             char*          p = line + at;
             next = -1;
+            if (sscanf(p, "pad %d", &held) == 1) {  // fingers on the arrows: 1 down, 2 right, 4 up, 8 left
+                static const char* const arrow[] = {"", "v", ">", "", "^", "", "", "", "<"};
+                snprintf(heard, sizeof(heard), "%s", held < 9 ? arrow[held] : "");
+                continue;
+            }
             if (!strncmp(p, "unplug", 6)) {
                 cable = false, heard[0] = 0;
                 continue;
@@ -276,10 +284,9 @@ int main(int argc, char** argv) {
         static const char* was = "";
         if (loud && strcmp(was, part_scene())) printf("%7.2f  [%s]\n", clock_ms / 1000.0, was = part_scene());
         if (cable)
-            for (int t = 0; t < FRAME_MS; t += 5) part_tick((unsigned)(before + clock_ms + t));
+            for (int t = 0; t < FRAME_MS; t += TICK_MS) part_pad(held), part_tick((unsigned)(before + clock_ms + t)), panel_tick();
         else memset(light, 0, sizeof(light)), turning = false;
         if (!script && alone && part_alone()[0]) snprintf(heard, sizeof(heard), "%s", part_alone());
-        panel_frame();
         motor_sound(s);
         if (v) paint(), fwrite(out, sizeof(out), 1, v);
         if (shots && clock_ms % every == 0) {

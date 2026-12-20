@@ -10,6 +10,7 @@
 void part_start(void);                // draws nothing: the old picture stays
 void part_event(const event_t* e);    // from the cable
 void part_touch(void);                // a finger: it plays its part alone
+bool part_pad(int go);                // the four with an arrow, as in burrow.h, as long as they are held; 0: none. false: not now
 void part_tick(unsigned ms);          // often, at least every 20 ms; ms counts up from the start
 bool part_resting(void);              // a picture stands and nothing more comes of itself
 const char* part_scene(void);         // for the simulator
