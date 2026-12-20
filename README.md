@@ -13,4 +13,6 @@ The badger and the snake are badge.team's mascots, by Stichting Badge.Team,
 CC BY 4.0; so are our pixels of them (`src/badger_art.h`, `src/snake_head.h`,
 `src/finale_art.h`). The
 hotel in `src/hotel.h` is made from a drawing that is Hacker Hotel's own. The
-rest is MIT or CC0; the badge app as a whole is GPL-3.0-or-later.
+rest, and so the badge app, is MIT; some small files are CC0. Other people's parts
+in it keep their own licence: MicroPython and badge-bsp (MIT), tanmatsu-port-kit
+(MIT and BSD-2-Clause), ESP-IDF and Espressif's components (mostly Apache-2.0).

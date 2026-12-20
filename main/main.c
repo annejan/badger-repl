@@ -9,9 +9,7 @@
 // film again, Esc or the power button leaves. A line with a
 // '!' before it over the USB console is typed too: a test with nobody there.
 //
-// This file is CC0-1.0, to copy into a port. The app as a whole links GPL
-// components (tpk_audio_ring, tpk_crashlog, tpk_profiler) and is
-// GPL-3.0-or-later.
+// This file is CC0-1.0, to copy into a port. The app is MIT.
 
 #include <stdio.h>
 #include <string.h>

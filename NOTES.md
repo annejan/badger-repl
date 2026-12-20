@@ -356,9 +356,9 @@ lines.txt`, or a line with `!` before it on the badge's USB console.
   has the rest.
 - The human wants: a first thing to look at early, to choose by eye and ear,
   and no commit trailers with a session link.
-- The example app links GPL components (`tpk_audio_ring`, `tpk_profiler`,
-  `tpk_crashlog`): the badge app as a whole is GPL-3.0-or-later while it does.
-  Our own files are MIT.
+- The app is MIT (the human, 2026-12-20: "why not make the app MIT ?"). The port kit
+  must be 2dd8dd4 or newer: before that, its `tpk_audio_ring`, `tpk_profiler` and
+  `tpk_crashlog` were GPL-3.0-or-later, and with them the app as a whole.
 - No characters, songs or pictures of somebody else's, but for the two the human
   gave: badge.team's mascots and Hacker Hotel's drawing of the hotel.
 
