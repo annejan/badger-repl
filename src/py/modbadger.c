@@ -7,6 +7,7 @@
 
 #include <string.h>
 
+#include "fun.h"
 #include "plat.h"
 #include "py/obj.h"
 #include "py/runtime.h"
@@ -37,9 +38,10 @@ static void where(int* x, int* y) {
 }
 static void badger_print(const mp_print_t* print, mp_obj_t self, mp_print_kind_t kind) {
     (void)self, (void)kind;
-    int x, y;
-    where(&x, &y);
-    mp_printf(print, "<Badger at %d, %d>", x, y);
+    plat_lock();
+    fun_named();
+    plat_unlock();
+    mp_print_str(print, "badger");
 }
 static void badger_attr(mp_obj_t self, qstr name, mp_obj_t* dest) {
     (void)self;
@@ -115,13 +117,14 @@ static mp_obj_t badger_stop_(mp_obj_t self) {
 static MP_DEFINE_CONST_FUN_OBJ_1(badger_stop_obj, badger_stop_);
 static mp_obj_t badger_say_(mp_obj_t self, mp_obj_t what) {  // say(anything)
     (void)self;
-    repl_guard("say");
     if (!mp_obj_is_str(what)) what = mp_call_function_1(MP_OBJ_FROM_PTR(&mp_type_str), what);
     size_t      len;
     const char* text = mp_obj_str_get_data(what, &len);
     plat_lock();
-    badger_say(text, len);
+    if (repl_whole("say")) badger_say(text, len);
+    else fun_mute(text, len);  // his mouth moves
     plat_unlock();
+    repl_guard("say");
     return mp_const_none;
 }
 static MP_DEFINE_CONST_FUN_OBJ_2(badger_say_obj, badger_say_);

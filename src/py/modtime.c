@@ -6,11 +6,12 @@
 #include "plat.h"
 #include "py/obj.h"
 #include "py/runtime.h"
+#include "repl.h"
 
 static void wait_ms(mp_int_t ms) {
     const uint32_t start = plat_ms();
     while ((mp_int_t)(plat_ms() - start) < ms) {
-        mp_handle_pending(true);  // Ctrl-C
+        repl_pending();  // Ctrl-C
         plat_sleep_ms(5);
     }
 }

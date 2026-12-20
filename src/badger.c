@@ -12,6 +12,7 @@
 #include <string.h>
 
 #include "badger_art.h"
+#include "badger_whole.h"
 #include "cave.h"
 #include "demo.h"
 #include "sound.h"
@@ -48,6 +49,7 @@ static bool     shelf;                 // he dug a way out of the water
 static int      sat, shown;            // frames that he sits, that the television is there
 static bool     hat_on;
 static int      hat_up;                // it comes from above, and goes there
+static int      held;                  // frames that the music is gone, or 0: he waits in mid-stroke
 static unsigned tick;
 static uint32_t seed = 88172645u;
 
@@ -408,7 +410,7 @@ void badger_drop(int x) {
     set_mood(LOOK, 130);
 }
 void badger_reset(void) {
-    here = hat_on = false, hat_up = 10;
+    here = hat_on = false, hat_up = 10, held = 0;
     memset(bit, 0, sizeof(bit));
     badger_say("", 0);
 }
@@ -422,6 +424,24 @@ bool badger_resting(void) {
 }
 bool badger_cosy(void) {
     return badger_resting() && mood == SIT && shown > 90;
+}
+// He waits as he is, then stands up, looks at us, over his glasses, blinks, and
+// one bubble comes up. What falls and runs goes on meanwhile
+#define TURNS 34
+static bool waits(void) {
+    return held > 0 && (act == DOWN || act == SIDE);
+}
+void badger_hold(int frames) {
+    held = frames;
+}
+void badger_glance(int to, int frames) {
+    if (!badger_resting()) return;
+    if (to != 0) face = to;
+    bored = 0;
+    set_mood(to == 0 ? LOOK : STILL, frames);
+}
+void badger_bonk(int high) {
+    if (here) squash = high, squash_v = 0;
 }
 void badger_hat(bool on) {
     if (on && !hat_on) hat_up = 10;
@@ -943,7 +963,7 @@ void badger_step(void) {
         look_at_him();
         return;
     }
-    push_sand();
+    if (!waits()) push_sand();
     wet = 0;
     for (int up = 1; up <= 13; up += 2)
         for (int dx = -8; dx <= 8; dx += 4) wet += at(dx, up) == G_WATER;
@@ -968,7 +988,8 @@ void badger_step(void) {
             fall(0);
         }
     }
-    if (path_n > 0) way_step();
+    if (waits()) t--;
+    else if (path_n > 0) way_step();
     else switch (act) {
         case IDLE: idle_step(); break;
         case WALK: walk_step(); break;
@@ -1024,19 +1045,25 @@ static struct {
     int  seat_x, seat_y;          // on the sheet: where she can sit
 } how;
 
+static int wide(const Part* part) {  // without what was drawn around it
+    return (int)strlen(part->row[0]) - part->left - part->right;
+}
+static char pixel(const Part* part, int w, int c, int r) {
+    return c < -part->left || r < -part->above || c >= w + part->right || r >= part->n + part->below ? '.' : part->row[r][c + part->left];
+}
 static bool empty(const Part* part, int w, int c, int r) {
-    return c < 0 || r < 0 || c >= w || r >= part->n || part->row[r][c] == '.' || part->row[r][c] == ',';
+    const char k = pixel(part, w, c, r);
+    return k == '.' || k == ',';
 }
 // A part with a line around it. far: it is on his other side
 static void place(const Part* part, int x, int y, bool mirror, bool far) {
-    const int w = (int)strlen(part->row[0]), over = upside ? part->n - 1 : 0;
-    for (int r = -1; r <= part->n; r++) {
+    const int w = wide(part), over = upside ? part->n - 1 : 0;
+    for (int r = -1 - part->above; r <= part->n + part->below; r++) {
         const int top = y + (upside ? over - r : r);
         if (top < 0 || top >= SHEET_H) continue;
-        for (int i = -1; i <= w; i++) {
-            const int  c = mirror ? w - 1 - i : i;
-            const bool inside = r >= 0 && r < part->n && c >= 0 && c < w;
-            const char k = inside ? part->row[r][c] : '.';
+        for (int c = -1 - part->left; c <= w + part->right; c++) {
+            const int  i = mirror ? w - 1 - c : c;
+            const char k = pixel(part, w, c, r);
             if (k == ',' || x + i < 0 || x + i >= SHEET_W) continue;
             if (k != '.') sheet[top][x + i] = far && k == 'f' ? 's' : k;
             else if (!empty(part, w, c - 1, r) || !empty(part, w, c + 1, r) || !empty(part, w, c, r - 1) || !empty(part, w, c, r + 1)) sheet[top][x + i] = 'o';
@@ -1133,7 +1160,7 @@ static const Part* digging_arm(int frame) {
 
 // A part so far to the right of his spine, or the same on his left
 static void place_at(const Part* part, int dx, int up, bool left) {
-    const int w = (int)strlen(part->row[0]), x = left ? MID - dx - w + 1 : MID + dx;
+    const int w = wide(part), x = left ? MID - dx - w + 1 : MID + dx;
     place(part, x, upside ? FEET - 28 + up - part->n + 1 : FEET - up, left, false);
 }
 static void place_arm(int picture, int up, bool left) {  // up: of his shoulder
@@ -1176,7 +1203,7 @@ static void shaft(const Beat* b, int arm_near, int arm_far, bool left) {
     const Part* ear = deep_in && b->ear == &ear_out ? &ear_flop : b->ear;
     place_arm(arm_far, 13 - far, !left);
     place_arm(arm_near, 13 - near, left);
-    place_at(b->back, -((int)strlen(b->back->row[0]) / 2), b->top, left);
+    place_at(b->back, -(wide(b->back) / 2), b->top, left);
     place_at(&shoulder, 3, 18 - far, !left);
     place_at(&shoulder, 3, 18 - near, left);
     place_at(b->hind, 3 + b->rump, b->top - 8 + b->hind->n, left);
@@ -1263,6 +1290,12 @@ static void upright(const Part* face_part, int hy, int rub_at) {  // rub_at: whi
     }
     place_head(face_part, MID - 8, FEET - 33 + hy);
 }
+// In the silence, n frames after he moved
+static void getting_up(int n) {
+    const int hy = n < 4 ? 8 : n < 8 ? 3 : 0;
+    how.high = n < 4 ? 180 : n < 8 ? 275 : 256, how.wide = n < 4 ? 280 : 256;
+    upright(n < 42 || n > 126 ? &head_front : (n > 70 && n < 77) || (n > 84 && n < 90) ? &head_blink : &head_peer, hy, -1);
+}
 static void beginning(void) {
     static const int stand[4] = {1, 1, 1, 1};
     if (t < 8) {  // there?
@@ -1299,7 +1332,7 @@ static void climbing(void) {
     how.up = -14;
 }
 
-static void pose(void) {
+static void pose_parts(void) {
     static const int stand[4] = {1, 1, 1, 1};
     memset(sheet, '.', sizeof(sheet));
     how.x = how.up = how.tilt = 0, how.ripple = how.planted = false;
@@ -1359,7 +1392,8 @@ static void pose(void) {
         return;
     }
     if (act == WALK) {
-        const int k = steps_made / 2, l[4] = {k % 6, (k + 4) % 6, (k + 3) % 6, (k + 1) % 6};
+        enum { N = sizeof(walk_order) };
+        const int p = steps_made * N / 12, k = steps_made / 2, l[4] = {walk_order[p % N], walk_order[(p + N * 2 / 3) % N], walk_order[(p + N / 2) % N], walk_order[(p + N / 6) % N]};
         from_side(l, k % 3 == 1, eyes, 0, k % 3 == 2, k % 6 < 3 ? &tail : &tail_low, k % 6 < 3 ? 0 : 3);
         return;
     }
@@ -1384,17 +1418,54 @@ static void pose(void) {
         from_side(l, 1, vy > 600 ? front : &head_up, 0, 0, vy > 300 ? &tail_up : &tail_low, vy > 300 ? -3 : 3);
         return;
     }
+    if (act == DOWN && held > TURNS) {
+        getting_up(held - TURNS);
+        return;
+    }
     if (act == SIDE) {
         const int p = t % 9, l[4] = {p < 5 ? 1 : 2, -1, p < 5 ? 2 : 1, -1};
         how.tilt = 8, how.planted = true;
         how.x    = p > 2 && p < 7 ? face : 0;
         place(digging_arm(t + 9), MID + 6, FEET - 9, false, true);
-        from_side(l, 0, &head, p > 2 && p < 6, 0, p & 2 ? &tail : &tail_up, p & 2 ? 1 : 0);
+        from_side(l, 0, held > TURNS ? front : &head, p > 2 && p < 6, 0, p & 2 ? &tail : &tail_up, p & 2 ? 1 : 0);
         place(digging_arm(t), MID + 2, FEET - 8, false, false);
         return;
     }
     if (act == UP) climbing();
     else digging_down();
+}
+// Pictures of all of him, when an artist drew them: they come in place of the parts,
+// movement by movement. How he is squashed, how he jumps and where she sits stays
+static int last_of(const uint8_t* from, int n, int frame) {  // each picture has a frame from which it is seen
+    while (n > 1 && from[n - 1] > frame) n--;
+    return n - 1;
+}
+static bool whole_there(int what, int picture, bool left) {
+    const char(*rows)[SHEET_W + 1] = whole[what] == NULL ? NULL : whole[what][picture];
+    if (rows == NULL) return false;
+    for (int y = 0; y < SHEET_H; y++)
+        for (int x = 0; x < SHEET_W; x++) sheet[y][x] = !left ? rows[y][x] : x <= 2 * MID ? rows[y][2 * MID - x] : '.';
+    return true;
+}
+static void pose(void) {
+    pose_parts();
+    if (hat_on || hat_up < 10) return;  // it sits on the parts
+    static const uint8_t toss[8] = {0, 6, 8, 10, 12, 14, 16, 18}, begin[12] = {0, 8, 12, 16, 19, 22, 25, 34, 39, 43, 46, 50}, round[8] = {0, 5, 10, 15, 18, 34, 40, 46};
+    const bool left = arm_side < 0;
+    const int  k = beat >> 4;
+    if (act == WALK) whole_there(WHOLE_WALK, steps_made / 2 % 6, false);
+    else if (act == PLUNGE) whole_there(WHOLE_BEGIN, last_of(begin, 12, t), false);
+    else if (act == ROUND) whole_there(WHOLE_STOP, last_of(round, 8, t), false);
+    else if (act == UP) whole_there(WHOLE_CLIMB, beat_is == STROKE ? stroke_picture(k) : beat_is == AGAIN ? 7 : 1, left);
+    else if (act == AIR && digging && want == DIG_DOWN && vy >= 0 && g != 0) whole_there(WHOLE_DIG, 0, t / 5 & 1);
+    else if (act == DOWN) {
+        if (stuck > 0) whole_there(WHOLE_DIG, t % 9 < 4 ? 1 : 2, t / 9 & 1);
+        else if (beat_is == STROKE) {
+            const int p = stroke_picture(k);
+            if (whole_there(WHOLE_DIG, p, left)) earth_on_head(left ? -beats[p].hx : beats[p].hx, beats[p].hy, crumbs);
+        } else if (beat_is == AGAIN) whole_there(WHOLE_DIG, k < 4 ? 6 : k < 8 ? 5 : 7, left);
+        else if (!whole_there(WHOLE_TOSS, last_of(toss, 8, k), false)) whole_there(WHOLE_DIG, 1, k >= 6 && k < 26 && (k / 3 & 1));
+    }
 }
 
 #define RGB(c) (uint16_t)(((c) >> 8 & 0xF800) | ((c) >> 5 & 0x07E0) | ((c) >> 3 & 0x1F))
@@ -1542,8 +1613,21 @@ static void draw_balloon(uint16_t* screen, int camera) {
         for (int i = 0; i < len[l] && from[l] + i <= told; i++) term_glyph(screen, said[from[l] + i], x + 5 + i * 8, y + 4 + l * 9, 0x10A2);
 }
 
+// The one that comes up beside him: it wobbles, waits at the top, and is gone
+static void draw_bubble(uint16_t* screen, int camera) {
+    const int n = held - TURNS - 100;
+    if (!waits() || act != DOWN || n < 0 || n > 64) return;
+    int up = 0;
+    while (up < 26 && up < n / 2 && at(11, up + 1) == G_WATER) up++;
+    if (up == 0) return;
+    static const char* const ring[2][5] = {{".....", ".www.", ".w.w.", ".www.", "....."}, {".www.", "w...w", "w.w.w", "w...w", ".www."}};
+    const int x = X + 11 + (n / 7 & 1), y = Y - s * up - camera;
+    for (int i = 0; i < 25; i++)
+        if (ring[n > 10][i / 5][i % 5] == 'w') dot(screen, x + i % 5 - 2, y + i / 5 - 2, 0xDFFF);
+}
 void badger_draw(uint16_t* screen, int camera) {
     if (here) draw_him(screen, camera);
+    if (here) draw_bubble(screen, camera);
     for (int i = 0; i < BITS; i++) {
         if (bit[i].life <= 0) continue;
         const int x = bit[i].x >> 8, y = (bit[i].y >> 8) - camera, kind = bit[i].kind;

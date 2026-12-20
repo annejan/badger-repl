@@ -17,7 +17,7 @@
 #include "plat.h"
 
 const layer_t layers[LAYERS + 1] = {
-    {2027, 96, {0x24160E, 0x6A4628}, 0x8C6838, {0x3C342E, 0xA89C88}, {0x32241A, 0xF0E0BC}, {0x8CB040, 0xD89038}},
+    {2027, 96, {0x24160E, 0x6A4628}, 0x8C6838, {0x3C342E, 0xA89C88}, {0x32241A, 0xF0E0BC}, {0x8CB040, 0xD02818}},
     {2026, 152, {0x4A2812, 0x9A5E2E}, 0xC89050, {0x40352E, 0xC4B49C}, {0x2C1A10, 0xF6E6C4}, {0xE8B090, 0xB02818}},
     {2025, 282, {0x5A3C14, 0xB08038}, 0xE0B860, {0x443C30, 0xD4C8A4}, {0x241A10, 0xFAF0D4}, {0xF0C030, 0xE86040}},
     {2024, 408, {0x4C1E14, 0xA04C2E}, 0xD88858, {0x40302C, 0xCCB0A4}, {0x28140E, 0xF6E8D4}, {0xD8A848, 0xB02020}},
@@ -513,6 +513,17 @@ static void grass(void) {
         for (int j = 0; j < high && top + 3 - j >= GROUND; j++) grains_put(G_WOOD, 12 + (j > high / 2 ? 2 + dice(2) : dice(2)), x + (high > 5 && j > high - 3 ? dice(3) - 1 : 0), top + 2 - j);
     }
 }
+// One
+static void mushroom(void) {
+    static const char* const is[] = {"...RRR...", ".RwRRRwR.", "RRRRwRRRr", "RwRRRRRwr", ".rrrrrrr.", "...sWW...", "...WWW...", "..WsWsW..", "...sWW...", "...sWW..."};
+    int foot = GROUND;
+    while (grains_at(MUSHROOM, foot) == G_AIR || grains_at(MUSHROOM, foot) == G_WOOD) foot++;
+    for (int j = 0; j < 10; j++)
+        for (int i = 0; i < 9; i++) {
+            const char k = is[j][i];
+            if (k != '.') grains_put(G_BONE, k == 'r' ? 13 : k == 'R' ? 15 : k == 's' ? 4 : 7, MUSHROOM - 4 + i, foot - 9 + j);
+        }
+}
 // A spine with ribs: somebody lay here before the snake did
 static void spine(int x, int y, int n) {
     for (int i = 0; i < n; i++) {
@@ -549,6 +560,7 @@ bool history_fill(int back, int part) {
         clear("2027", 40, 116, 3), clear("HACKER", 246, 110, 2), clear("HOTEL", 254, 128, 2);
         grass();
         for (int i = 0; i < 13; i++) root((float)(10 + i * 31 + dice(14)), GROUND + 7, (float)(dice(100) - 50) / 90, 1.4f + (float)dice(20) / 10, 200 + dice(70));
+        mushroom();
         carve("2027", 40, 116, 3, G_STONE);
         carve("HACKER", 246, 110, 2, G_BONE), carve("HOTEL", 254, 128, 2, G_BONE);
     }

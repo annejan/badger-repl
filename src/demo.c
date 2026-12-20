@@ -10,14 +10,17 @@
 
 #include "badger.h"
 #include "cave.h"
+#include "fun.h"
 #include "plat.h"
 #include "repl.h"
 #include "snake.h"
 #include "sound.h"
 #include "space.h"
 #include "term.h"
+#include "wake.h"
 
-#define AGAIN (90 * FPS)  // nobody typed for so long: the film again
+#define AGAIN (45 * FPS)  // nobody typed for so long: the film again. After somebody did, twice as long
+#define ALONE (24 * FPS)  // and before that: she types. The first badge is awake then, and said "your turn"
 
 // The film: each line is typed, and really runs. Then it waits until what must
 // come has come, but not longer than PATIENCE, and then a rest, in seconds
@@ -28,6 +31,20 @@ static bool say_is_eaten(void) {
 static bool flat(void) {
     return !space_on();
 }
+static bool arrived(void) {  // in the last cave. Something stopped him on the way: he goes on
+    int x, y;
+    if (!badger_where(&x, &y)) return true;
+    if (!badger_resting()) return false;
+    if (y < CAVE_TOP && grains_gravity_now() > 0) badger_dig(0, -1);
+    return y >= CAVE_TOP;
+}
+static bool far_down(void) {  // past the lake of 2022
+    int x, y;
+    return arrived() || (badger_where(&x, &y) && y > 664);
+}
+static bool say_is_back(void) {
+    return repl_whole("say") && fun_spoke();
+}
 static const struct {
     const char* line;
     float       rest;
@@ -35,32 +52,40 @@ static const struct {
     int song;  // without Python: she may have eaten the word
 } film[] = {
     {"import world, beat", 0.5f, NULL, 0},
-    {"world.hotel()", 5, NULL, 0},
-    {"beat.song(1)", 2, NULL, 0},
-    {"world.let_go()", 5, NULL, 0},
-    {"world.years()", 3, NULL, 0},
-    {"b = Badger()", 3, badger_cosy, 0},
-    {"b.say('treasure?')", 5, NULL, 0},
-    {"beat.song(2)", 1, NULL, 0},
-    {"b.dig()", 1, badger_resting, 0},
-    {"beat.song(3)", 5, badger_cosy, 0},
+    {"world.hotel()", 2.5f, NULL, 0},
+    {"beat.song(1)", 1.5f, NULL, 0},
+    {"world.let_go()", 3, NULL, 0},
+    {"world.years()", 2, NULL, 0},
+    {"b = Badger()", 1, badger_resting, 0},
+    {"[b] * 3", 0.5f, fun_noticed, 0},  // and a mushroom
+    {"b.say('treasure?')", 3, NULL, 0},
+    {"beat.song(2)", 0.5f, NULL, 0},
+    {"b.dig()", 0, far_down, 0},
+    {"beat.stop()", 0, fun_waited, 0},
+    {"beat.song(3)", 1.5f, arrived, 0},
+    {"b.say('treasure!')", 4, NULL, 0},
     {"import snake", 1, say_is_eaten, 0},  // she says hello to him, and then she is hungry
-    {"b.say('hello, snek')", 9, NULL, 0},
-    {"snake.feed('MADE OF CODE SINCE 2017')", 9, NULL, 0},
+    {"b.say('hello, snek')", 4, NULL, 0},
+    {"snake.burp()", 4, say_is_back, 0},
+    {"snake.feed('MADE OF CODE SINCE 2017')", 7, NULL, 0},
     {"snake.friend()", 18, snake_rides, 1},  // the first badge wakes up
     {"world.dimensions(3)", 0, flat, 3},
 };
 #define LINES ((int)(sizeof(film) / sizeof(film[0])))
 
 static bool     headless, playing;
-static int      at, letter, rest, idle, waited;
+static int      at, letter, rest, idle, waited, calm;
 static int      goal, camera16;  // the camera, in sixteenths of a row
 static unsigned frame;
+static bool     somebody;        // typed, since the film began
+static bool     comes;           // she is on her way to the prompt, or there
+static int      pecked, pause;   // her own line: so many letters are there; frames to the next one
 
 static void film_start(void) {
     playing = true;
     term_hush(true);
-    at = letter = idle = waited = 0;
+    at = letter = idle = waited = pecked = pause = 0;
+    somebody = comes   = false;
     rest               = FPS;
     grains_clear();
     goal = camera16 = 0;
@@ -87,6 +112,9 @@ void demo_key(int key) {
         film_start();
     } else {
         term_hush(false);
+        somebody = true;
+        while (pecked > 0) term_key(KEY_BACKSPACE), pecked--;  // hers: it was only to get food
+        comes = false, pause = 0;
         if (playing) {  // somebody wants to type: the prompt is theirs
             playing = false;
             while (letter > 0) term_key(KEY_BACKSPACE), letter--;
@@ -102,9 +130,40 @@ bool demo_ready(void) {
     plat_unlock();
     return is;
 }
+// Nobody types, and she is hungry. She has learned that wrong code gives three lines of food
+static void she_types(void) {
+    static const char* const bad[] = {"hungry", "import food", "lunch()", "1/0"};
+    static unsigned n;
+    if (idle < ALONE || !term_ready() || repl_busy() || snake_length() == 0) return;
+    if (pause > 0) {
+        pause--;
+        return;
+    }
+    if (!comes) {
+        // something stands there already; or she is still eating
+        if (term_line()[0] != '\0' || (!snake_rides() && idle < ALONE + 10 * FPS)) return;
+        comes = true;
+    }
+    if (!snake_prompt()) return;
+    const char* line = bad[n % (sizeof(bad) / sizeof(bad[0]))];
+    const char  c    = line[pecked];
+    snake_peck();
+    term_key(c != '\0' ? c : KEY_ENTER);
+    if (c != '\0') {
+        pecked++;
+        pause = line[pecked] == '\0' ? 40 : 9 + pecked * 7 % 8;  // with one finger, if she had one
+        return;
+    }
+    snake_wait();
+    pecked = 0, comes = false, pause = 30 * FPS, n++;
+}
 static void film_step(void) {
     if (!playing) {
-        if (++idle > AGAIN) film_start();
+        if (space_on()) return;  // nothing is too late in there
+        const int long_ago = ++idle - (somebody ? 2 * AGAIN : AGAIN);
+        calm               = snake_rides() ? calm + 1 : 0;  // it ends with the two of them, not in the middle of her meal
+        if (long_ago > 30 * FPS || (long_ago > 0 && !comes && (calm > 4 * FPS || snake_length() == 0 || long_ago > 15 * FPS))) film_start();
+        else she_types();
         return;
     }
     if (!term_ready() || repl_busy()) return;
@@ -148,22 +207,30 @@ void demo_frame(uint16_t* screen) {
             return;
         }
     }
-    const int way = goal * 16 - camera16;
+    const int way = wake_dark() ? 0 : goal * 16 - camera16;
     camera16 += way / 16 != 0 ? way / 16 : way > 0 ? 1 : way < 0 ? -1 : 0;
     const int camera = camera16 / 16;
-    grains_step(camera);
-    cave_step(camera);
-    badger_step();
-    snake_step();
-    cave_wake(snake_rides() && camera + SCREEN_H == WORLD_H);
-    if (screen != NULL) {
+    if (!wake_dark()) {
+        grains_step(camera);
+        cave_step(camera);
+        badger_step();
+        snake_step();
+        fun_step(camera);
+        cave_wake(snake_rides() && camera + SCREEN_H == WORLD_H);
+    }
+    wake_step(camera);
+    if (screen != NULL && wake_dark()) {
+        wake_night(screen);
+    } else if (screen != NULL) {
         const int shaken = camera + snake_tremble(), seen = shaken > WORLD_H - SCREEN_H ? camera : shaken;
         grains_draw(screen, seen);
         cave_badge(screen, seen);
+        wake_draw(screen, seen);
         badger_draw(screen, seen);
         term_draw(screen);
         snake_draw(screen, seen);
         cave_draw(screen, seen);
+        wake_after(screen, seen);
     }
     plat_unlock();
 }

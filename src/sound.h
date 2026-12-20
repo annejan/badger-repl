@@ -8,11 +8,14 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-enum { SOUND_KEY, SOUND_ENTER, SOUND_ERROR, SOUND_DIG, SOUND_LAND, SOUND_SNAKE, SOUND_BITE, SOUND_FOUND, SOUNDS };
+enum { SOUND_KEY, SOUND_ENTER, SOUND_ERROR, SOUND_DIG, SOUND_LAND, SOUND_SNAKE, SOUND_BITE, SOUND_FOUND, SOUND_BURP, SOUND_SLAM, SOUND_DROP, SOUNDS };
 
 void     sound_reset(void);                               // silence: the tracks, the song and all settings gone
 void     sound_event(int sound);                          // from either thread; no lock needed
 void     sound_mix(int16_t* stereo, int frames, int rate);  // main thread, no lock held
+void     sound_found(uint32_t rgb);                       // SOUND_FOUND, soft; the light in that colour
+void     sound_dark(int eyes);                            // 1: at once no music, only effects and the room, and no light; 2: two lights look; 0: all is back
+void     sound_swap(bool is);                             // left is right
 uint32_t sound_led(int led);                              // 0xRRGGBB for the badge's six, 0 to 5
 
 // For pictures that move with the music; no lock needed, from either thread

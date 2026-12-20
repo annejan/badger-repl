@@ -162,6 +162,15 @@ void term_cursor(int* c, int* r) {
     const int pos = first_col + at;
     *c = ready ? pos % TERM_W : col, *r = ready ? first_row + pos / TERM_W : row;
 }
+bool term_up(void) {
+    if (!ready || first_row <= 0) return false;
+    for (int c = 0; c < TERM_W; c++)
+        if (cell[0][c] != ' ') return false;
+    memmove(cell[0], cell[1], sizeof(cell) - TERM_W);
+    memset(cell[TERM_H - 1], ' ', TERM_W);
+    row--, first_row--, scrolled++;
+    return true;
+}
 unsigned term_scrolled(void) {
     return scrolled;
 }

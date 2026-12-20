@@ -23,4 +23,8 @@ bool snake_rides(void);                              // she sits on his head
 void snake_feed(const char* text, size_t len);       // she grows
 int  snake_length(void);                             // characters; 0: no snake
 void snake_go(int x, int y);                         // she comes to that place of the screen, for some seconds
+void snake_burp(void);                               // she gives back a word: repl_missed()
+bool snake_prompt(void);                             // she goes to the prompt; true: she is there. Each frame
+void snake_peck(void);                               // there she hits a key
+void snake_wait(void);                               // and stays to see what comes of it
 void snake_friend(void);                             // to the badger's head, at once; without a badger nothing happens

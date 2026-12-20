@@ -45,12 +45,21 @@ static mp_obj_t to_friend(void) {
 }
 static MP_DEFINE_CONST_FUN_OBJ_0(friend_obj, to_friend);
 
+static mp_obj_t burp(void) {  // the word that was missed last comes back
+    plat_lock();
+    snake_burp();
+    plat_unlock();
+    return mp_const_none;
+}
+static MP_DEFINE_CONST_FUN_OBJ_0(burp_obj, burp);
+
 static const mp_rom_map_elem_t snake_globals_table[] = {
     {MP_ROM_QSTR(MP_QSTR___name__), MP_ROM_QSTR(MP_QSTR_snake)},
     {MP_ROM_QSTR(MP_QSTR_feed), MP_ROM_PTR(&feed_obj)},
     {MP_ROM_QSTR(MP_QSTR_length), MP_ROM_PTR(&length_obj)},
     {MP_ROM_QSTR(MP_QSTR_go), MP_ROM_PTR(&go_obj)},
     {MP_ROM_QSTR(MP_QSTR_friend), MP_ROM_PTR(&friend_obj)},
+    {MP_ROM_QSTR(MP_QSTR_burp), MP_ROM_PTR(&burp_obj)},
 };
 static MP_DEFINE_CONST_DICT(snake_globals, snake_globals_table);
 const mp_obj_module_t snake_module = {.base = {&mp_type_module}, .globals = (mp_obj_dict_t*)&snake_globals};

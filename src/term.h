@@ -25,6 +25,7 @@ char term_at(int col, int row);                 // ' ' where nothing is
 char term_take(int col, int row);               // the same, and it is gone; never from the line being typed
 int  term_typed(void);                          // the first row of the line being typed: from there on nothing is taken; TERM_H: none
 void term_cursor(int* col, int* row);           // also when it blinks; the row can be above the screen
+bool term_up(void);                             // all of it a row up, when the first row is empty and a prompt is there
 unsigned term_scrolled(void);                   // how many rows went out at the top until now
 const uint8_t* term_bits(char c);               // 8 columns from the left, bit 0 at the top; only for what is printed
 // Nothing typed or printed for a while: the text fades, but it is still there for

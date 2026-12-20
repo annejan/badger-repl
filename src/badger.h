@@ -32,3 +32,6 @@ void badger_jump(void);
 void badger_stop(void);
 void badger_say(const char* text, size_t len);
 void badger_hat(bool on);
+void badger_hold(int frames);                        // since when he waits, his paws in the earth; 0: he goes on. Each frame, or he stays so
+void badger_glance(int to, int frames);              // he stands still: -1 left, 1 right, 0 at us
+void badger_bonk(int high);                          // something hits him (below 256), or he starts (above)

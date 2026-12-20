@@ -7,17 +7,22 @@
 //   f fur  s its shade  o a line  l his glasses, 1 2 3 the light on them, in turn
 //   u dark  p pink  w white  t v the television  0 its screen  h i his hat
 //   e earth  . nothing  , nothing, and no outline either: here he goes on
+// tools/art.py makes PNGs of these for who draws, and reads them back into this file
 
 #pragma once
 
+#include <stdint.h>
+
 typedef struct {
-    int                n;
+    int                n;               // rows, as badger.c knows it
     const char* const* row;
     int                seat_x, seat_y;  // for a head: here she can sit, on this pixel
+    int                left, above, right, below;  // so much more was drawn around it
 } Part;
-#define HEAD(name, x, y, ...)                               \
+#define GROWN(name, x, y, left, above, right, below, ...)   \
     static const char* const name##_rows[] = {__VA_ARGS__}; \
-    static const Part name = {(int)(sizeof(name##_rows) / sizeof(name##_rows[0])), name##_rows, x, y}
+    static const Part name = {(int)(sizeof(name##_rows) / sizeof(name##_rows[0])) - (above) - (below), name##_rows + (above), x, y, left, above, right, below}
+#define HEAD(name, x, y, ...) GROWN(name, x, y, 0, 0, 0, 0, __VA_ARGS__)
 #define PART(name, ...) HEAD(name, 0, 0, __VA_ARGS__)
 
 // ---- From the side
@@ -188,6 +193,45 @@ HEAD(head_front_happy, 8, 1,
      ".....ssoooss.....",
      "......sssss......");
 
+HEAD(head_peer, 8, 1,  // the same over his glasses, which came down his nose
+     ".f.............f.",
+     ".ff...........ff.",
+     ".ffff.......ffff.",
+     ".fsfffffffffffsf.",
+     ".fffffffffffffff.",
+     "..fffffffffffff..",
+     ".ffwwwfffffwwwff.",
+     "fffwuwfffffwuwfff",
+     "fffwuwfffffwuwfff",
+     "fffwwwfffffwwwfff",
+     ".flllllffflllllf.",
+     "ool11lloool11lloo",
+     "..l12llfffl12ll..",
+     "...lllfffffllls..",
+     "....sfflllffs....",
+     ".....sfffffs.....",
+     ".....sfooofs.....",
+     "......sssss......");
+HEAD(head_blink, 8, 1,
+     ".f.............f.",
+     ".ff...........ff.",
+     ".ffff.......ffff.",
+     ".fsfffffffffffsf.",
+     ".fffffffffffffff.",
+     "..fffffffffffff..",
+     ".fffffffffffffff.",
+     "fffffffffffffffff",
+     "fffooofffffooofff",
+     "fffffffffffffffff",
+     ".flllllffflllllf.",
+     "ool11lloool11lloo",
+     "..l12llfffl12ll..",
+     "...lllfffffllls..",
+     "....sfflllffs....",
+     ".....sfffffs.....",
+     ".....sfooofs.....",
+     "......sssss......");
+
 // Legs: the first rows are behind the edge of his body
 PART(leg0, ",,,,,,,,.", ",ffff,,,.", "..ffff...", "...ffff..", "....fff..", "....ffff.", ".....fff.");
 PART(leg1, ",,,,,,,,.", ",ffff,,,.", ".ffff....", ".ffff....", ".fff.....", ".ffff....", ".fffff...");
@@ -195,7 +239,8 @@ PART(leg2, ",,,,,,,,.", ",ffff,,,.", "ffff.....", "fff......", "fff......", "fff
 PART(leg3, ",,,,,,,,.", ",ffff,,,.", "ffff.....", "fff......", "ffff.....", ".fff.....");
 PART(leg4, ",,,,,,,,.", ",ffff,,,.", ".ffff....", ".ffff....", "..ffff...");
 PART(leg5, ",,,,,,,,.", ",ffff,,,.", "..ffff...", "...ffff..", "....ffff.", ".....fff.");
-static const Part* const leg[6] = {&leg0, &leg1, &leg2, &leg3, &leg4, &leg5};
+static const Part* const leg[] = {&leg0, &leg1, &leg2, &leg3, &leg4, &leg5};
+static const uint8_t walk_order[] = {0, 1, 2, 3, 4, 5};  // 6 or 12 pictures; leg[0] to leg[5] are also for standing and swimming
 // The big arm that digs: forward, down, back
 PART(arm0,
      ",,ff,..........",

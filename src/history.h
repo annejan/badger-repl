@@ -22,4 +22,5 @@ extern const layer_t layers[LAYERS + 1];  // the last one is the end of the worl
 
 // The layers of so many years before 2027, with all that is in them. In parts,
 // from 0 on, until it says false: each takes a while, with the lock
+#define MUSHROOM 248  // the column in the grass where it stands
 bool history_fill(int back, int part);

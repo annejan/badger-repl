@@ -713,6 +713,21 @@ static float    since[SOUNDS], flash[SOUNDS];
 void sound_event(int s) {
     if (s >= 0 && s < SOUNDS) __atomic_fetch_add(&asks[s], 1, __ATOMIC_RELAXED);
 }
+// For wake.c: how loud the music is, and which side is which
+static atomic_int  night;
+static atomic_bool swapped;
+static atomic_uint shine = 0x5A4416;
+static float       music = 1, turned;
+void sound_found(uint32_t rgb) {
+    shine = rgb;
+    sound_event(SOUND_FOUND);
+}
+void sound_dark(int eyes) {
+    night = eyes;
+}
+void sound_swap(bool is) {
+    swapped = is;
+}
 static void key_down(float deep) {  // a plastic key: it clicks, it lands, it comes back
     const float size = chance(0.85f, 1.18f), side = chance(-0.25f, 0.25f), loud = chance(0.75f, 1.05f);
     effect(&(sort_t){.level = 0.17f, .attack = 0.0007f, .air = 1, .air_fall = 190, .cut = 2500 * size / deep, .cut_to = 1500 * size / deep, .sweep = 90, .k = 0.6f, .mode = BAND, .pan = side, .verb = 0.05f}, loud);
@@ -749,16 +764,28 @@ static void make_effect(int s) {
             break;
         case SOUND_FOUND: {  // something shines in the earth
             static const uint8_t up[6] = {74, 79, 83, 86, 93, 98};
-            for (int i = 0; i < 6; i++) bell(pitch[up[i]], i == 4 ? 0.2f : 0.15f, (float)i * 0.085f + (i > 3 ? 0.06f : 0), (float)(i % 3 - 1) * 0.4f);
-            effect(&(sort_t){.level = 0.035f, .attack = 0.5f, .air = 1, .air_fall = 3, .cut = 5000, .cut_to = 9500, .sweep = 2, .k = 0.3f, .mode = BAND, .grit = 60, .verb = 0.6f, .echo = 0.3f}, 1);
+            for (int i = 0; i < 6; i++) bell(pitch[up[i]], i == 4 ? 0.1f : 0.075f, (float)i * 0.085f + (i > 3 ? 0.06f : 0), (float)(i % 3 - 1) * 0.4f);
+            effect(&(sort_t){.level = 0.02f, .attack = 0.5f, .air = 1, .air_fall = 3, .cut = 5000, .cut_to = 9500, .sweep = 2, .k = 0.3f, .mode = BAND, .grit = 60, .verb = 0.6f, .echo = 0.3f}, 1);
             break;
         }
+        case SOUND_BURP:  // from deep down, and it opens
+            effect(&(sort_t){.level = 0.5f, .attack = 0.03f, .fall = 4.5f, .tone = 1, .from = 92 * a, .to = 58 * a, .glide = 4, .push = 4, .air = 0.35f, .air_fall = 5, .cut = 260, .cut_to = 900, .sweep = 5, .k = 0.4f, .mode = BAND, .shake = 24, .verb = 0.25f}, 1);
+            break;
+        case SOUND_SLAM:  // a stone door in a hall: the speaker begins at 300 Hz, so most of it is above that
+            effect(&(sort_t){.level = 1.3f, .attack = 0.0007f, .air = 1, .air_fall = 30, .cut = 1500, .cut_to = 520, .sweep = 30, .k = 0.6f, .mode = BAND, .verb = 1.6f, .echo = 0.3f}, 1);
+            effect(&(sort_t){.level = 0.52f, .attack = 0.0012f, .fall = 7, .tone = 1, .from = 780, .to = 350, .glide = 30, .push = 3, .verb = 1.5f, .echo = 0.5f}, 1);
+            effect(&(sort_t){.level = 0.40f, .attack = 0.0015f, .fall = 7, .tone = 1, .from = 260, .to = 58, .glide = 22, .push = 2.4f, .verb = 0.2f}, 1);
+            effect(&(sort_t){.level = 0.10f, .wait = 0.02f, .attack = 0.01f, .fall = 1.9f, .tone = 1, .from = 428, .to = 415, .glide = 2, .push = 1.5f, .shake = 5, .verb = 1.5f}, 1);
+            effect(&(sort_t){.level = 0.28f, .wait = 0.03f, .attack = 0.03f, .air = 1, .air_fall = 1.6f, .cut = 900, .cut_to = 380, .sweep = 2, .k = 0.5f, .mode = BAND, .verb = 1.5f}, 1);
+            effect(&(sort_t){.level = 0.13f, .wait = 0.35f, .attack = 0.05f, .air = 1, .air_fall = 2.6f, .cut = 3000, .cut_to = 1500, .sweep = 3, .k = 0.6f, .mode = BAND, .grit = 45, .pan = 0.3f, .verb = 0.5f}, 1);  // dust
+            break;
+        case SOUND_DROP: effect(&(sort_t){.level = 0.11f, .attack = 0.002f, .fall = 24, .tone = 1, .from = 610, .to = 1100, .glide = 26, .push = 0.9f, .pan = -0.5f, .echo = 0.5f, .verb = 1.2f}, 1); break;
         default: break;
     }
     flash[s] = 1;
 }
 static void effects(float dt) {
-    static const float apart[SOUNDS] = {0.02f, 0.05f, 0.15f, 0.075f, 0.08f, 0.9f, 0.09f, 0.4f};
+    static const float apart[SOUNDS] = {0.02f, 0.05f, 0.15f, 0.075f, 0.08f, 0.9f, 0.09f, 0.4f, 0.5f, 1, 0.2f};
     for (int s = 0; s < SOUNDS; s++) {
         since[s] += dt;
         const unsigned n = __atomic_load_n(&asks[s], __ATOMIC_RELAXED);
@@ -806,6 +833,7 @@ static void forget(void) {
     for (int t = 0; t < TRACKS; t++) track[t].p.len = 0, track[t].mine = false, glow[t] = 0;
     wet_l = wet_r = wet_l0 = wet_r0 = low_l = low_r = dc_l = dc_r = pop_l = pop_r = pump = 0;
     level = step = 0, bar = song_bar = -1;
+    music = 1, turned = 0;
     left  = 0;
     bpm = TEMPO, swing = SWING / 100.0f, hand = -1;
     running  = false;
@@ -828,7 +856,7 @@ static float piece(int n) {
 
     pump -= pump * 8.5f * dt;
     duck += (1 - 0.62f * pump - duck) * (dt * 350 < 1 ? dt * 350 : 1);
-    for (int i = 0; i < HITS; i++)
+    for (int i = 0; i < H_FREE; i++)
         if (hits[i].on) hit_make(&hits[i], n, dt, duck);
     for (int i = 0; i < BELLS; i++) bell_make(&bells[i], n, dt, 0.5f + 0.5f * duck);
     voice_make(&bass, &bass_is, edges, n, dt, duck, 0);
@@ -837,6 +865,12 @@ static float piece(int n) {
     voice_make(&chips[0], &chip_is, saws, n, dt, duck, -0.45f);
     voice_make(&chips[1], &chip_is, saws, n, dt, duck, 0.45f);
     pad_make(n, dt, duck);
+    if (night != 0) music -= music * (dt * 90 < 1 ? dt * 90 : 1);  // at once, and back in a tenth of a second
+    else if (music < 1) music = music + dt * 10 < 1 ? music + dt * 10 : 1;
+    if (music < 1)
+        for (int i = 0; i < n; i++) dry_l[i] *= music, dry_r[i] *= music, to_echo[i] *= music, to_verb[i] *= music;
+    for (int i = H_FREE; i < HITS; i++)
+        if (hits[i].on) hit_make(&hits[i], n, dt, duck);
     int three = (int)(rate * 22.5f / bpm);
     while (three > ECHO - 8) three /= 2;
     rooms_make(n, three);
@@ -887,6 +921,13 @@ void sound_mix(int16_t* stereo, int frames, int hz) {
         // the piece is there before it is heard: turn down in time
         const float to = top * gain > 0.85f ? 0.85f / top : gain + (1 - gain) * 4 * (float)n * per;
         const float d = (to - gain) / (float)n, f = ends ? 1 / (float)frames : 0;
+        const float side = swapped ? 1 : 0;
+        if (turned != side) turned += turned < side ? 0.02f : -0.02f, turned = fabsf(turned - side) < 0.02f ? side : turned;
+        if (turned > 0)
+            for (int i = 0; i < n; i++) {
+                const float way = (dry_r[i] - dry_l[i]) * turned;
+                dry_l[i] += way, dry_r[i] -= way;
+            }
         for (int i = 0; i < n; i++) {
             gain += d, fade -= f;
             stereo[2 * (at + i)]     = last(dry_l[i] * gain * fade);
@@ -916,6 +957,7 @@ uint32_t sound_led(int led) {
     };
     static const uint8_t at[TRACKS] = {0, 1, 1, 2, 2, 3, 4, 5, 4, 5, 3};
     if (led < 0 || led > 5) return 0;
+    if (night != 0) return night == 2 && (led == 2 || led == 3) ? 0x302C28 : 0;
     float r = 0, g = 0, b = 0;
     for (int t = 0; t < TRACKS; t++) {
         const float v = t == T_KICK ? glow[t] * (led == 0 ? 1 : 0.25f) : at[t] == led ? glow[t] * (t == T_PAD ? 0.5f : 0.8f) : 0;
@@ -934,8 +976,8 @@ uint32_t sound_led(int led) {
     r += dig, g += dig * 0.55f;
     const unsigned run = lights / 4 % 6;
     if (flash[SOUND_FOUND] > 0.02f) {
-        const float v = flash[SOUND_FOUND] * ((lights / 3 + (unsigned)led * 5) % 7 < 2 ? 90 : 18);
-        r += v, g += v * 0.75f, b += v * 0.25f;
+        const float v = flash[SOUND_FOUND] * ((lights / 3 + (unsigned)led * 5) % 7 < 2 ? 1 : 0.25f);
+        r += v * (float)(shine >> 16 & 255), g += v * (float)(shine >> 8 & 255), b += v * (float)(shine & 255);
     }
     g += flash[SOUND_SNAKE] * (run == (unsigned)led ? 80 : 12);
     const uint32_t x = r > 96 ? 96 : (uint32_t)r, y = g > 96 ? 96 : (uint32_t)g, z = b > 96 ? 96 : (uint32_t)b;

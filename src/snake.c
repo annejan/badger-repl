@@ -36,8 +36,9 @@
 
 enum { NONE, TREMBLE, ALIVE, SHAKE };            // what there is
 // And what she does. MEET: she comes up next to the badger and looks at him;
+// TYPE: at the prompt; BURP: next to him, with a word that has to come out;
 // FRIEND: on her way to his head; COIL: there, she gets small; RIDE: she sits on it
-enum { IDLE, REST, REACH, EAT, LURED, MEET, FRIEND, COIL, RIDE };
+enum { IDLE, REST, REACH, EAT, LURED, MEET, TYPE, BURP, FRIEND, COIL, RIDE };
 enum { PLAIN, STOLEN };                          // a character; stolen: of a word that Python misses now
 
 typedef struct {
@@ -108,6 +109,10 @@ static int     duck;                // and until she is in it: 1 to DUCK
 static int     nest_x, nest_y;      // where it was
 static int     away;                // frames that he is not on the screen, with her on his head
 static int     lost, lost_dir;      // frames without his head, while he is there
+static int     peck;                // frames since she hit a key, backwards
+static int     burping;             // frames; 0: no
+static char    out[16];             // the word that comes out
+static int     flown;               // so many of its letters have hit him
 static float   still;               // 0 to 1: she stands still with her head up
 
 static char    text[TERM_H][TERM_W];  // the screen as it was, to know how long each line is there
@@ -317,7 +322,7 @@ static void start(void) {
     state = TREMBLE, mood = IDLE, timer = 0, quake = 110;
     hunger = heart = flip = turning = count = from = 0;
     met = stay = nest = false;
-    leaving = duck = away = 0, still = 0;
+    leaving = duck = away = burping = peck = 0, still = 0;
     reads = 1, facing = 1, slide = 0;
     // Nothing eaten yet: ones and zeros. These say "snk"
     insert("011100110110111001101011", 24, PLAIN);
@@ -369,6 +374,7 @@ static void spill_step(void) {
 
 void snake_reset(void) {
     state = NONE, quake = 0, wanted = nest = false;
+    burping = 0;
     heart = spills = spilt = 0;
     for (int i = 0; i <= FALLEN; i++) fallen[i].rest = -1;
 }
@@ -379,7 +385,7 @@ void snake_imported(bool is) {
         repl_heal();
         // not seen yet: nothing to fall apart
         state = state == ALIVE ? SHAKE : NONE, timer = 0;
-        mouth = quake = heart = 0;
+        mouth = quake = heart = burping = 0;
         sound_event(SOUND_SNAKE);
     }
 }
@@ -409,6 +415,7 @@ static void come_down(int to) {
     mood = to, timer = 0;
 }
 static void swallow(bool gap);
+static void love(float hx, float hy);
 void snake_feed(const char* s, size_t len) {
     if (len == 0 || state == SHAKE) return;
     if (state == NONE) start();
@@ -444,6 +451,121 @@ void snake_friend(void) {
     if (mood >= FRIEND) return;
     mood = FRIEND, timer = raise = 0;
     stopped = behind_him = false;
+}
+
+bool snake_prompt(void) {
+    if (state != ALIVE || burping > 0) return false;
+    if (mood != TYPE) {
+        swallow(false);
+        come_down(TYPE);
+        raise = 0, stopped = false;
+    }
+    return stopped;
+}
+void snake_peck(void) {
+    peck = 8;
+    if (mood == TYPE) timer = 0;
+}
+// She waits for what comes, and eats that: not what stood there before
+void snake_wait(void) {
+    int c, r;
+    term_cursor(&c, &r);
+    watch();
+    for (int i = 0; i < TERM_H; i++) passed[i] = i < r - 1;
+    stay = true;
+    if (state == ALIVE && mood == TYPE) mood = REST, timer = 0;
+}
+
+// ---- a word comes back
+
+#define SWELL  56  // frames, from her belly to her head
+#define APART  14  // from letter to letter
+#define FLIGHT 28
+#define HANG   36  // the word can be read, and he does not know yet
+#define DROP   12
+#define WIDE   17  // pixels: twice as big as what is typed
+#define SPOKEN 1000  // the word is back
+void snake_burp(void) {
+    if (state == TREMBLE && repl_missed() != NULL) repl_mend(repl_missed());
+    if (state != ALIVE || burping > 0 || mood == BURP) return;
+    if (mood == RIDE) {
+        burping = 1;
+        return;
+    }
+    swallow(false);
+    come_down(BURP);
+    raise = 0, stopped = false;
+}
+// Its letters on her skin are only letters again
+static void disown(void) {
+    const int n = (int)strlen(out);
+    for (int i = 0; i + n <= count; i++) {
+        int k = 0;
+        while (k < n && tape[i + k].c == out[k] && tape[i + k].colour == STOLEN) k++;
+        for (int j = 0; k == n && j < n; j++) tape[i + j].colour = PLAIN;
+    }
+}
+// Where the n-th letter is: out of her mouth, up, and in its place over his head;
+// when the whole word hangs there, one after the other falls on him. False: not in the air
+static int falls_at(int n) {
+    return SWELL + ((int)strlen(out) - 1) * APART + FLIGHT + HANG + n * APART;
+}
+static bool flies(int n, float* px, float* py) {
+    const int t = burping - SWELL - n * APART, down = burping - falls_at(n), all = (int)strlen(out);
+    if (n < flown || t < 0 || n >= all || down > DROP) return false;
+    int hx, hy, dir, up = 1;
+    const float mx = x + (float)facing * 8, my = y;
+    float       tx = mx + (float)facing * 30, ty = my + 20;
+    if (hers(&hx, &hy, &dir, &up)) tx = (float)hx, ty = (float)(hy - (mood == RIDE ? 26 : 8) * up);
+    const float half = (float)(all * WIDE) / 2, left = tx < half + 4 ? half + 4 : tx > WORLD_W - half - 4 ? WORLD_W - half - 4 : tx;
+    const float wx = left - half + ((float)n + 0.5f) * WIDE, wy = ty - 34 * (float)up + 1.5f * sinf((float)(burping + n * 9) * 0.15f);
+    if (down >= 0) {
+        const float at = (float)(down * down) / (DROP * DROP);
+        *px = wx + (tx - wx) * at, *py = wy + (ty - wy) * at;
+        return true;
+    }
+    const float at = t < FLIGHT ? (float)t / FLIGHT : 1, soft = at * (2 - at);
+    *px = mx + (wx - mx) * soft, *py = my + (wy - my) * soft - 40 * (float)up * at * (1 - at);
+    return true;
+}
+static void burp_step(void) {
+    if (burping == 0) return;
+    burping++;
+    if (burping == SWELL) {
+        const char* missed = repl_missed();
+        out[0] = '\0', flown = 0;
+        if (missed != NULL) strncpy(out, missed, sizeof(out) - 1);
+        sound_event(SOUND_BURP);
+    }
+    if (burping < SWELL) return;
+    const int n = (int)strlen(out);
+    if (burping < SWELL + n * APART + 12) mouth = 2;
+    float px, py;
+    if (flown < n && burping == falls_at(flown) + DROP) {
+        int bx, by;
+        if (badger_where(&bx, &by)) {
+            badger_bonk(172);
+        } else if (flies(flown, &px, &py)) {  // nobody there: sand
+            const uint8_t* bits = term_bits(out[flown]);
+            for (int i = 0; i < 256; i++) {
+                const int gx = (int)px - 8 + i / 16, gy = (int)py - 8 + i % 16;
+                if (bits[i / 32] >> (i % 16 / 2) & 1 && grains_at(gx, gy) == G_AIR) grains_fill(G_LETTER, gx, gy, 1, 1);
+            }
+        }
+        flown++;
+        sound_event(SOUND_LAND);
+    }
+    if (flown < n || burping < SWELL + 40) return;
+    if (n > 0 && burping < SPOKEN) {
+        repl_mend(out), disown();
+        burping = SPOKEN;
+        return;
+    }
+    // and she listens what he does with it
+    if (n > 0 && burping == SPOKEN + 70) love(x - (float)facing * 18, y - 8);
+    if (n > 0 && burping < SPOKEN + 190) return;
+    burping = 0;
+    if (mood == BURP) mood = IDLE, timer = 0, stopped = false;
 }
 
 // ---- eating
@@ -693,6 +815,8 @@ static void live(int camera) {
     for (int i = 0; i < GULPS; i++)
         if (gulp[i] > 0 && (gulp[i] += 3) > size) gulp[i] = 0;
     if (count > 0) skin_step();
+    if (peck > 0) peck--;
+    burp_step();
 
     if (mood == RIDE) {
         int hx, hy, dir, up;
@@ -707,7 +831,7 @@ static void live(int camera) {
         // the camera went elsewhere, without him: after it
         away = hy < camera || hy >= camera + SCREEN_H ? away + 1 : 0;
         if (away > 3 * 60) away = 0, come_down(IDLE);
-        else if (ride % 12 == 0) choose(camera);
+        else if (ride % 12 == 0 && burping == 0) choose(camera);
         was = camera;
         return;
     }
@@ -793,6 +917,19 @@ static void live(int camera) {
                 choose(camera);
             }
             break;
+        case TYPE:  // up to it from below, beside where her line will end
+            goal_x = (float)(cc * 8 < 200 ? (cc < 5 ? 5 : cc) * 8 + 110 - (int)strlen(term_line()) * 8 : cc * 8 - 90), goal_y = (float)(cr * 8 + (y > (float)(cr * 8 + 30 + camera) ? 46 : 12));
+            room = 0, turn = 0.12f;
+            if (stopped && timer > 5 * 60) mood = IDLE, timer = 0, stopped = false;
+            break;
+        case BURP:  // as MEET, but she may come from above
+            if (!badger_head(&sx, &sy, &sd)) sd = x < (float)bx ? 1 : -1;  // the side where she is
+            goal_x = (float)(bx - sd * 48), goal_y = (float)(by + (grains_gravity_now() < 0 ? 20 : -20) - camera);  // behind his back: his words come on the other side
+            room = 22, turn = 0.12f;
+            if (!friend || timer > 7 * 60) goal_x = x, goal_y = y - (float)camera;
+            if (!stopped && (goal_x - x) * (goal_x - x) + (goal_y + (float)camera - y) * (goal_y + (float)camera - y) < 30 * 30) wide = 0.3f;
+            if (!stopped && (goal_x - x) * (goal_x - x) + (goal_y + (float)camera - y) * (goal_y + (float)camera - y) < 100) stopped = true, burping = 1;
+            break;
         default:  // round and round under the prompt, then she waits next to it
             goal_y = (float)(cr * 8 + 76 < 180 ? cr * 8 + 76 : 180);
             if (timer < CIRCLE) {
@@ -806,17 +943,19 @@ static void live(int camera) {
     if (mood == REACH || mood == EAT) term_wake();  // she sees it, so we do
     const float dx = goal_x - x, dy = goal_y + (float)camera - y;
     if (mood == IDLE && timer >= CIRCLE && dx * dx + dy * dy < 400 && raise == 0) raise = 24;
+    if (mood == TYPE && !stopped && raise == 0 && dx * dx + dy * dy < 200) raise = y > (float)(cr * 8 + 30 + camera) ? 30 : 1;
+    if (mood == TYPE && raise == 1) raise = 0, stopped = true, timer = 0;
     if (mood == IDLE && raise == 1) {  // she holds her head up and stands still; but not on what is typed
         raise = 0;
         mood  = on_text(camera) ? IDLE : REST;
         timer = mood == REST ? 0 : CIRCLE / 2;
     }
     if (mood == REST && (timer > 12 * 60 || (timer % 12 == 0 && on_text(camera)))) mood = IDLE, timer = 0;
-    stopped = mood == REST || (mood == MEET && stopped);
+    stopped = mood == REST || ((mood == MEET || mood == TYPE || mood == BURP) && stopped);
     float to = heading;
     if (stopped) {
         want = 0;
-        if (mood == REST) to = atan2f((float)(cr * 8 + 4 + camera) - y, (float)(cc * 8 + 4) - x);
+        if (mood == REST || mood == TYPE) to = atan2f((float)(cr * 8 + 4 + camera) - y, (float)(cc * 8 + 4) - x);
         else to = atan2f((float)by - 12 - y, (float)bx - x);
     } else {
         aim = raise > 0 ? -PI / 2 : atan2f(dy, dx);
@@ -1048,11 +1187,11 @@ static void draw_small(uint16_t* screen, int camera) {
     if (body) return;  // most of her is not in it
     if (low > 0) cut_low = edge < 0 ? 0 : edge > SCREEN_H ? SCREEN_H : edge;
     else cut_top = 1 - edge < 0 ? 0 : 1 - edge > SCREEN_H ? SCREEN_H : 1 - edge;
-    const bool big = mood == COIL || (leaving > 0 && leaving <= LEAVE / 2);
+    const bool big = mood == COIL || (burping > SWELL / 3 && leaving == 0) || (leaving > 0 && leaving <= LEAVE / 2);
     if (big) {
         // down into it, or up out of it, over its edge
-        const int deep = mood == COIL ? duck * 17 / DUCK : leaving * 17 / (LEAVE / 2);
-        draw_head(screen, hx, low * (top - 5 + deep), mood == COIL ? gaze : facing > 0 ? 0 : PI, facing, false, false, false);
+        const int deep = burping > SWELL / 3 ? (burping < SWELL ? (int)(rnd() % 2) : 0) : mood == COIL ? duck * 17 / DUCK : leaving * 17 / (LEAVE / 2);
+        draw_head(screen, hx, low * (top - 5 + deep), mood == COIL ? gaze : facing > 0 ? 0 : PI, facing, mouth > 0, false, false);
     } else {
         const int out  = ride / 36 & 1;  // she breathes
         const int deep = leaving > 0 ? (LEAVE - leaving) * SMALL_H / (LEAVE / 2) : ride < DUCK ? (DUCK - ride) * SMALL_H / DUCK : 0;
@@ -1072,6 +1211,8 @@ static void bend(int far, int* px, int* py) {
     if (still < 0.05f || far > 56) return;
     const float less = still * (1 - (float)far / 56), t = (float)(frame % 157) * 2 * PI / 157;
     *px += (int)lrintf(less * ((float)facing * 5 * cosf((float)far * PI / 30) + 1.6f * sinf(t - (float)far * 0.06f)));
+    const int hit = peck > 4 ? 8 - peck : peck;  // the snout on the key
+    *px += (int)lrintf(less * (float)(facing * hit * 2)), *py += (int)lrintf(less * (float)hit);
     if (heart > 50) *py -= (int)lrintf(less * 3 * fabsf(sinf((float)heart * 0.19f)));
 }
 // From the tail to the head, so that she lies over herself the right way. Each
@@ -1081,6 +1222,10 @@ static void bend(int far, int* px, int* py) {
 static int thick(int far) {
     const int left = ((coming ? shown() * EACH : size) - far) / 6;
     int       r    = left > THICK ? THICK : left < 1 ? 1 : left;
+    if (burping > 0 && burping < SWELL + 6 && r > 3) {  // on its way up
+        const int off = far - (size * 2 / 3) * (SWELL - burping) / SWELL, d = off < 0 ? -off : off;
+        if (d < 18) return r + (d < 11 ? 3 : d < 15 ? 2 : 1);
+    }
     if (far < 6 && r > 5) r = 5;
     for (int i = 0; i < GULPS; i++)
         if (gulp[i] > 0 && r > 3 && far - gulp[i] < 9 && far - gulp[i] > -9) return r + (far - gulp[i] < 5 && far - gulp[i] > -5 ? 3 : 1);
@@ -1122,6 +1267,15 @@ static void draw_body(uint16_t* screen, int camera) {
         }
     }
 }
+static void big(uint16_t* screen, char c, int px, int py) {
+    const uint8_t* bits = term_bits(c);
+    for (int pass = 0; pass < 2; pass++)
+        for (int i = 0; i < 64; i++) {
+            if (!(bits[i / 8] >> (i % 8) & 1)) continue;
+            for (int k = pass ? 0 : -1; k < (pass ? 2 : 3); k++)
+                for (int j = pass ? 0 : -1; j < (pass ? 2 : 3); j++) dot(screen, px + i / 8 * 2 + k, py + i % 8 * 2 + j, pass ? PINK : WHITE);
+        }
+}
 void snake_draw(uint16_t* screen, int camera) {
     if (state == ALIVE || state == SHAKE) {
         if (mood == RIDE || leaving > 0 || (nest && mood == COIL && size < 14)) {
@@ -1144,6 +1298,11 @@ void snake_draw(uint16_t* screen, int camera) {
             sprite(screen, heart_pixels[0], HEART_W, HEART_H, heart_x, heart_y - camera - HEART_H - up - beat, 1, 1);
         }
         term_draw_typed(screen);
+    }
+    for (int i = 0; burping >= SWELL && out[i] != '\0'; i++) {
+        float px, py;
+        if (!flies(i, &px, &py)) continue;
+        big(screen, out[i], (int)px - 8, (int)py - 8 - camera);
     }
     for (int i = 0; i < FALLEN; i++) {
         const Letter* l = &fallen[i];

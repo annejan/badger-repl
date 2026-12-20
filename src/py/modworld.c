@@ -82,7 +82,7 @@ static mp_obj_t world_years(size_t n, const mp_obj_t* a) {  // years([n]): the l
         plat_lock();
         more = history_fill(back, part);
         let_go();
-        mp_handle_pending(true);  // Ctrl-C
+        repl_pending();  // Ctrl-C
     }
     return mp_const_none;
 }
