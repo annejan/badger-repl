@@ -353,11 +353,12 @@ lines.txt`, or a line with `!` before it on the badge's USB console.
 
 - `sha2017/`: the first badge's own part, in a simulator of its e-ink; it builds, and
   has never run on a badge. Its README has the safe first try.
-- `mch2022/`: the kite in golden wind, computed by the FPGA: Verilog, a bench, the
-  bitstream (28 % of the chip, 48.8 MHz reached of 30 needed) and the ESP32 app. The
-  simulated screen equals the C model bit for bit (`make test`); never ran on a badge,
-  no sound yet. Its README has the first try, by SD card. Tools:
-  `~/.local/opt/oss-cad-suite`.
+- `mch2022/`: the badger digs under the camp of MCH2022, and the FPGA moves the grains. It
+  replaced the kite on 2026-12-20, the human: "this kite animation . . is a bit . . meh . . it needs a digging
+  badger and all those things", "the grains are prime FPGA material ;-)", and the badge's own intro has
+  a kite. Rain, not sand, comes from the sign: the human's idea. So is his real outline for the grains
+  ("his hitbox is . . a box"). A band of light that ran down on each beat is out again: it looked like a
+  fault. It builds `src/badger.c`, `grains.c` and `history.c` with `-DOWN_GROUND`. See `mch2022/README.md`.
 - `tools/kit.py` makes the package for a graphic artist (`artist-kit.zip`, under 20 MB;
   only its README is in git); `tools/art.py import` takes their drawings. After a
   change of the film: correct the times in `kit.py`, and look that Hacker Hotel's
@@ -449,6 +450,10 @@ One bullet each: what, the source, "Badge: yes/no", "Belongs: <file>".
 - The Tanmatsu in its case (Nicolai-Electronics/tanmatsu-mechanical, release 6) is
   120 x 135 x 17.5 mm. Source: the measures of `case.amf`; the points in the STEP
   file give more, do not use those. Badge: no. Belongs: `references/conventions.md`.
+- An FPGA beside the CPU (MCH2022, iCE40UP5K): write what it does in C first, let the app and a PC
+  program use it, and compare pictures and memory bit for bit in verilator. The story was finished on the
+  PC, and the hardware was right on the badge at the first start. Source: `mch2022/model/`,
+  `mch2022/sim/bench.cpp`. Badge: yes (MCH2022). Belongs: `references/conventions.md`.
 - An MCH2022 badge with its factory firmware 1.0 knows only the older WebUSB protocol:
   badgeteam/mch2022-tools `fsoverbus/` (and `fpga.py`), not `app_push.py` ("Invalid mode
   0x03"). Its bootloader of ESP-IDF 4.4.1 starts an app of 6.0.2. Source: `mch2022/README.md`.

@@ -4,10 +4,10 @@
 // The iCE40 of the MCH2022 badge, beside badge-bsp. How to load it and how to give it the
 // screen: from badgeteam/esp32-component-spi-ice40 and esp32-component-spi-ili9341 (both MIT).
 #include "fpga.h"
-#include <string.h>
 #include "driver/gpio.h"
 #include "driver/spi_master.h"
 #include "esp_check.h"
+#include "esp_heap_caps.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 
@@ -56,7 +56,7 @@ esp_err_t fpga_start(RP2040* rp2040, const uint8_t* bitstream, size_t length, ui
         // We move chip select ourselves: it stays low for the whole bitstream
         spi_device_interface_config_t config = {.clock_speed_hz = 26666667, .spics_io_num = -1, .queue_size = 1, .flags = SPI_DEVICE_HALFDUPLEX};
         ESP_RETURN_ON_ERROR(spi_bus_add_device(SPI3_HOST, &config, &fast), TAG, "spi");
-        config.clock_speed_hz = 5000000, config.flags = 0;
+        config.clock_speed_hz = 13333333, config.flags = 0;
         ESP_RETURN_ON_ERROR(spi_bus_add_device(SPI3_HOST, &config, &slow), TAG, "slow spi");
     }
     ESP_RETURN_ON_ERROR(load(rp2040, bitstream, length), TAG, "load");
@@ -80,13 +80,13 @@ esp_err_t fpga_send(const uint8_t* bytes, size_t length) {
     gpio_set_level(PIN_CS, 1);
     return res;
 }
-esp_err_t fpga_heard(uint8_t answer[FPGA_HEARD]) {
-    WORD_ALIGNED_ATTR static const uint8_t ask[FPGA_HEARD] = {0};
-    WORD_ALIGNED_ATTR static uint8_t       got[FPGA_HEARD];
+esp_err_t fpga_read(uint8_t* answer, size_t length) {
+    static const uint8_t* zeros;
+    if (!zeros) zeros = heap_caps_calloc(1, FPGA_READ_MOST, MALLOC_CAP_DMA);
+    if (!zeros || length > FPGA_READ_MOST) return ESP_ERR_NO_MEM;
     gpio_set_level(PIN_CS, 0);
-    const esp_err_t res = raw(slow, ask, FPGA_HEARD, got);
+    const esp_err_t res = raw(slow, zeros, length, answer);
     gpio_set_level(PIN_CS, 1);
-    memcpy(answer, got, FPGA_HEARD);
     return res;
 }
 bool fpga_hungry(void) {

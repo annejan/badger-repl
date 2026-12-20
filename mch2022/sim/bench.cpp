@@ -2,7 +2,11 @@
 // SPDX-License-Identifier: MIT
 // Plays the rest of the badge for the FPGA: the ESP32 that sends by SPI, and the
 // ILI9341 that gets the pictures. Every picture must be the model's, bit for bit.
-//   bench PICTURES [--raw out.raw] [--ppm NUMBER out.ppm]...
+//   bench WIRE SKIP PICTURES [--ppm NUMBER out.ppm]...
+// WIRE: from build/film --wire, all that the badge sends. The first SKIP pictures only go
+// through the model, and then all of its memory through the SPI: so any part of the film
+// can be tested. Grains move while a picture is sent, so after each picture of the film
+// comes one in which nothing moves: that one is compared. Then the window is read.
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -12,7 +16,7 @@
 #include "Vboard.h"
 #include "verilated.h"
 extern "C" {
-#include "../model/pixel.h"
+#include "../model/fpga.h"
 }
 typedef int64_t ps;  // picoseconds
 static const ps US = 1000000, MS = 1000 * US, CLOCK = 16667;
@@ -31,7 +35,7 @@ static uint32_t dice(uint32_t n) {
 // ---- The panel, as the datasheet has it: 240 columns, 320 pages, 70 refreshes a second
 struct Panel {
     static constexpr ps LINE = 27 * 1000000000000 / 615000, REFRESH = 324 * LINE;
-    uint16_t seen[KITE_H][KITE_W];  // [column][page]: on the badge those are y and x
+    uint16_t seen[240][320];  // [column][page]: on the badge those are y and x
     bool     awake = false, on = false, mark = false, wr = true, reset = false;
     int      command = 0, n = 0, page = 0, column = 0, high = 0, mad = -1, bits = -1;
     long     pictures = 0, bytes = 0;
@@ -66,7 +70,7 @@ struct Panel {
         if (reset || reset_end < 0) wrong("a byte before the reset");
         if (now - slept < 5 * MS) wrong("a byte within 5 ms after the wake up");
         if (!b.rs) {
-            if (command == 0x2c && n && n != KITE_W * KITE_H * 2) wrong("a picture of so many bytes", n);
+            if (command == 0x2c && n && n != 320 * 240 * 2) wrong("a picture of so many bytes", n);
             command = b.d, n = 0;
             if (command == 0x11) {
                 if (now - reset_end < 120 * MS) wrong("wake up within 120 ms after the reset");
@@ -89,13 +93,13 @@ struct Panel {
             if (i > 3 || window[command & 1][i] != byte) wrong("window", i, byte);
         } else if (command == 0x2c) {
             if (!(i & 1)) return high = byte, false;
-            if (page >= KITE_W) return wrong("too many bytes"), false;
+            if (page >= 320) return wrong("too many bytes"), false;
             seen[column][page] = (uint16_t)(high << 8 | byte);
-            if (++column < KITE_H) return false;
+            if (++column < 240) return false;
             const ps ahead = (4 + page) * LINE - phase();  // until the panel shows this page
             if (ahead < min_ahead) min_ahead = ahead;
             column = 0;
-            if (++page < KITE_W) return false;
+            if (++page < 320) return false;
             took = now - began, pictures++;
             return true;
         }
@@ -130,51 +134,87 @@ struct Wire {
 
 // ---- The ESP32
 typedef std::vector<uint8_t> Bytes;
+static model_t model;
+static bool next_picture(FILE* f, std::vector<Bytes>& to) {
+    for (uint32_t n; fread(&n, 4, 1, f) == 1;) {
+        if (n == 0) return true;
+        Bytes b(n);
+        if (fread(b.data(), 1, n, f) != n) return false;
+        to.push_back(b);
+    }
+    return false;
+}
+// All that the model knows, as transactions
+static void all_of_it(std::vector<Bytes>& to) {
+    Bytes b = {TO_GRAINS};
+    auto  put = [&](std::initializer_list<int> v) { for (int i : v) b.push_back((uint8_t)i); };
+    auto  flush = [&](int what) { if (b.size() > 1) to.push_back(b); b = {(uint8_t)what}; };
+    for (int y = 0; y < 256; y++) {
+        put({0, 0, y, 0}), b.insert(b.end(), model.grain[y], model.grain[y] + 256);
+        put({1, 0, y, 64}), b.insert(b.end(), model.grain[y] + 256, model.grain[y] + 320);
+        if (b.size() > 3600) flush(TO_GRAINS);
+    }
+    flush(TO_OVERLAY);
+    for (int x = 0; x < 320; x++) {
+        put({x >> 8, x, 0, 60});
+        for (int y = 0; y < 240; y += 2) b.push_back((uint8_t)(model.overlay[y][x] << 4 | model.overlay[y + 1][x]));
+        if (b.size() > 3600) flush(TO_OVERLAY);
+    }
+    flush(TO_COLOURS);
+    for (int at = 0; at < AT_PALETTE + 16; at += 16) {
+        put({at >> 8, at, 16});
+        for (int i = 0; i < 16; i++) put({model.colours[at + i] >> 8, model.colours[at + i]});
+    }
+    flush(TO_SHAPE);
+    b.insert(b.end(), model.shape, model.shape + SHAPE);
+    flush(TO_REGISTERS);
+    b.insert(b.end(), model.reg, model.reg + REGISTERS), flush(0);
+}
 struct Esp {
-    Vboard& b;
-    Bytes   out;
-    size_t  bit = 0;
-    bool    busy = false;
-    ps      next = MS, half = 18750, ended = 0;
-    int     stage = 0, answer = 0;
-    kite_t  kite = {};
-    Bytes   packet, shown, before;  // shown: the last whole packet that was sent
-    long    sent = 0, asked = 0, heard = 0;
-    bool    asking = false;
-    Wire    wire;
-    uint8_t told[20] = {};
-    size_t  known = 0;
-    // What it told must be what was said, up to a byte that has just come
-    void check_told() {
-        size_t to = wire.said.size() + 1;
+    Vboard&            b;
+    FILE*              film;
+    std::vector<Bytes> queue;
+    size_t             at = 0, bit = 0;
+    Bytes              out, told;
+    bool               busy = false, asking = false, still = false, start = true, over = false;
+    ps                 next = MS, half = 12500, most = 0, began = 0;
+    int                answer = 0;
+    long               heard = 0, windows = 0, filmed = 0, bytes = 0;
+    size_t             known = 0, said = 0;  // said: when it was asked
+    Wire               wire;
+    Esp(Vboard& board, FILE* f) : b(board), film(f) {}
+    void send(const Bytes& bytes_) {
+        out = bytes_, bit = 0, busy = true, half = asking ? 37500 : dice(2) ? 18750 : 12500;  // 13.3, 26.7 or 40 MHz
+        b.spi_cs_n = 0, b.spi_mosi = out[0] >> 7, said = wire.said.size(), told.clear(), bytes += (long)out.size();
+        next = now + 100000 + dice(40000);
+    }
+    void check() {
+        size_t to = said + 1;
         while (to > 0 && (to & 255) != told[1]) to--;
-        if (told[0] != KITE_ID || to > wire.said.size() || to < known || wire.said.size() - to > 1 ) return wrong("how many bytes it heard", told[1], (long)wire.said.size());
-        for (size_t i = 0; i < 16; i++)
-            if (told[2 + i] != (to + i < 16 ? 0 : wire.said[to + i - 16])) wrong("a byte from the wire", (long)i, told[2 + i]);
-        const long more = (long)(to - known);
-        heard += more > 16 ? 16 : more, known = to, asked++;  // here it asks too seldom to get all
+        if (to < known || to + 1 < said) wrong("how many bytes it heard", told[1], (long)wire.said.size());
+        else {
+            for (size_t i = 0; i < HEARD; i++)
+                if (told[2 + i] != (to + i < 16 ? 0 : wire.said[to + i - 16])) wrong("a byte from the wire", (long)i, told[2 + i]);
+            heard += (long)(to - known), known = to;
+        }
+        uint8_t window[WINDOW * WINDOW / 2];
+        model_window(&model, window);
+        for (int i = 0; i < WINDOW * WINDOW / 2; i++)
+            if (told[2 + HEARD + (size_t)i] != window[i]) return wrong("the window: row and byte, and what it says", i / 32 * 1000 + i % 32, told[2 + HEARD + (size_t)i] << 8 | window[i]);
+        windows++;
     }
-    ps      spent = 0;
-    Esp(Vboard& board) : b(board) {}
-    void send(const Bytes& bytes) {
-        out = bytes, bit = 0, busy = true, half = asking ? 100000 : dice(2) ? 18750 : 12500;  // 5, 26.7 or 40 MHz
-        b.spi_cs_n = 0, b.spi_mosi = out[0] >> 7;
-        next = now + 100000 + dice(40000), spent = now;
-    }
-    void step(long pictures) {  // called when now == next
+    void step(bool resting) {  // called when now == next. resting: no picture is on its way
         if (busy) {
             if (bit == out.size() * 16) {
-                b.spi_cs_n = 1, busy = false, next = now + 2 * US + dice(99999), spent = now - spent;
-                if (asking) asking = false, check_told();
-                if (out.size() == KITE_PACKET + 1 && out[0] == KITE_COMMAND) before = shown, shown = packet, ended = now, sent++;
+                b.spi_cs_n = 1, busy = false, next = now + US + dice(99999);
+                if (told[0] != FPGA_ID) wrong("its id", told[0]);
+                if (asking) asking = false, check();
                 return;
             }
-            if (bit & 1) {
-                b.spi_clk = 0;
-            } else {
+            if (bit & 1) b.spi_clk = 0;
+            else {
                 answer = (answer << 1 | b.miso) & 255;
-                if (bit == 14 && answer != KITE_ID) wrong("the answer", answer);
-                if (asking && bit % 16 == 14) told[bit / 16] = (uint8_t)answer;
+                if (bit % 16 == 14) told.push_back((uint8_t)answer);
                 b.spi_clk = 1;
             }
             b.eval();
@@ -184,107 +224,114 @@ struct Esp {
             return;
         }
         next = now + 5 * US;
-        if (stage < 2 && !b.irq_n) wrong("an interrupt that the old launcher would not understand");
-        if (stage == 0) {
-            if (!b.cs_n || !b.rst_n || !b.irq_n || !b.wr_n) wrong("a pin is driven before the screen is ours");
-            b.lcd_mode = 1, stage++;
-        } else if (stage <= 8) {  // the tables, in parts of 4 KB
-            const int at = (stage - 1) * 4096;
-            Bytes     t = {KITE_TABLE, (uint8_t)(at >> 8), 0};
-            t.insert(t.end(), &tables[0][0][0] + at, &tables[0][0][0] + at + 4096);
-            send(t), stage++;
-        } else if (stage == 9) {
-            if (b.irq_n) wrong("it does not ask for a packet");  // the old launcher tells every FPGA program the buttons: not for us
-            send({0xf4, 0, 0, 0, 1}), stage++;
-        } else if (pictures < 2) {  // first the test card
-        } else if (stage == 10) {  // a packet that stops half way
-            packet.assign(KITE_PACKET, 0x55);
-            Bytes t = {KITE_COMMAND};
-            t.insert(t.end(), packet.begin(), packet.begin() + 700);
-            send(t), stage++;
-        } else if (stage > 10 && dice(600) == 0) {
-            asking = true, send(Bytes(20, 0));
-        } else if (!b.irq_n) {
-            if (stage == 11 && sent > 60 && dice(400)) return;  // later on: too late sometimes, and while a picture begins
-            packet.resize(KITE_PACKET);
-            kite.beat = sent / 60. * 124 / 60;
-            if (dice(40) == 0) kite.gust = 1;
-            kite_picture(&kite, sent / 60., 1 / 60., packet.data());
-            Bytes t = {KITE_COMMAND};
-            t.insert(t.end(), packet.begin(), packet.end());
-            send(t);
+        if (at < queue.size()) {
+            send(queue[at++]);
+            if (at == queue.size() && most < now - began) most = now - began;
+            return;
+        }
+        if (start) {
+            if (!b.irq_n && !b.lcd_mode) return (void)(b.lcd_mode = 1, start = false);
+            if (!b.irq_n) wrong("hungry before it knows us");
+            queue.clear(), at = 0, all_of_it(queue), start = false;
+            b.lcd_mode = 0;
+            return;
+        }
+        if (!b.lcd_mode) return (void)(b.lcd_mode = 1);
+        if (b.irq_n || !resting) return;
+        // a picture is complete
+        queue.clear(), at = 0, began = now;
+        if (!still) {  // the film's was shown: now the same without any step
+            still = true;
+            Bytes r = {TO_REGISTERS};
+            r.insert(r.end(), model.reg, model.reg + REGISTERS), r[1 + R_PASSES] = 0;
+            asking = true, send(Bytes(ANSWER, 0)), queue.push_back(r);
+        } else {
+            still = false;
+            if (!next_picture(film, queue)) over = true;
+            for (auto& t : queue) model_get(&model, t.data(), t.size());
+            filmed++;
         }
     }
 };
 
 int main(int argc, char** argv) {
     Verilated::commandArgs(argc, argv);
-    const long                 want = argc > 1 ? atol(argv[1]) : 100;
-    FILE*                      raw  = nullptr;
+    if (argc < 4) return 2;
+    FILE*                       film = fopen(argv[1], "rb");
+    const long                  skip = atol(argv[2]), want = atol(argv[3]);
     std::map<long, std::string> ppm;
-    for (int i = 2; i < argc; i++) {
-        if (!strcmp(argv[i], "--raw") && i + 1 < argc) raw = fopen(argv[++i], "wb");
-        if (!strcmp(argv[i], "--ppm") && i + 2 < argc) ppm[atol(argv[i + 1])] = argv[i + 2], i += 2;
+    for (int i = 4; i + 2 < argc; i++)
+        if (!strcmp(argv[i], "--ppm")) ppm[atol(argv[i + 1])] = argv[i + 2], i += 2;
+    if (!film) return 2;
+    model_init(&model);
+    for (long i = 0; i <= skip; i++) {
+        std::vector<Bytes> q;
+        if (!next_picture(film, q)) return 2;
+        for (auto& t : q) model_get(&model, t.data(), t.size());
+        if (i < skip) model_move(&model);
     }
-    make_tables();
+    const uint8_t passes = model.reg[R_PASSES];
+    model.passes = 0, model.luck = 1;  // as the FPGA begins
     static Vboard b;
     static Panel  panel;
-    static Esp    esp(b);
-    b.spi_cs_n = 1, b.pmod = 255;
-    b.eval();
-    Bytes expected, other;
-    long  good = 0, cards = 0, different = 0;
-    ps    clock = CLOCK;
-    while (panel.pictures < want + 2 && errors < 20 && now < 60000 * MS) {
+    static Esp    esp(b, film);
+    b.spi_cs_n = 0, b.pmod = 255, b.eval();
+    b.spi_cs_n = 1, b.eval();
+    long good = 0, moved = 0;
+    ps   clock = CLOCK, light[3] = {0, 0, 0}, dark = 0;
+    bool resting = true;
+    (void)passes;
+    while (good < want && !esp.over && errors < 20 && now < 600000 * MS) {
         now = clock < esp.next ? clock : esp.next;
         if (esp.wire.next < now) now = esp.wire.next;
         if (now == esp.wire.next) esp.wire.step(b), b.eval();
-        if (now == esp.next) esp.step(panel.pictures), b.eval();
+        if (now == esp.next) esp.step(resting), b.eval();
         if (now != clock) continue;
         clock += CLOCK;
         b.lcd_fmark = panel.fmark();
         b.clk ^= 1;
         b.eval();
+        for (int i = 0; i < 3; i++) light[i] += b.led >> i & 1;
+        dark++;
         const int was = panel.command;
         if (!panel.look(b)) {
-            if (panel.command == 0x2a && was != 0x2a) {  // the FPGA has just taken its packet
-                if (expected != esp.shown) different++;
-                expected = esp.shown, other = now - esp.ended < US ? esp.before : esp.shown;
-            }
+            if (panel.command == 0x2c && was != 0x2c) resting = false;
             continue;
         }
-        const long n = panel.pictures;
-        long       bad = 0, bad_other = 0;
-        for (int y = 0; y < KITE_H; y++)
-            for (int x = 0; x < KITE_W; x++) {
-                const uint16_t p = panel.seen[y][x];
-                bad += p != (expected.empty() ? test_card(x, y) : pixel(expected.data(), x, y));
-                if (bad && !other.empty()) bad_other += p != pixel(other.data(), x, y);
+        resting = true;
+        // Without steps all pixels must be right. With steps the memory is, after the picture
+        if (!esp.still) {
+            model_move(&model), moved++;
+            continue;
+        }
+        long bad = 0;
+        for (int y = 0; y < 240; y++)
+            for (int x = 0; x < 320; x++) {
+                const bool is = panel.seen[y][x] == model_pixel(&model, x, y);
+                if (!is && !bad) printf("first at %d, %d: %04x, not %04x\n", x, y, panel.seen[y][x], model_pixel(&model, x, y));
+                bad += !is;
             }
-        if (bad && (other == expected || bad_other)) wrong("pixels are not the model's, in picture", bad, n);
-        else (expected.empty() ? cards : good)++;
-        if (raw && !expected.empty()) fwrite(panel.seen, sizeof(panel.seen), 1, raw);
-        if (ppm.count(n)) {
-            FILE* f = fopen(ppm[n].c_str(), "wb");
-            fprintf(f, "P6 %d %d 255\n", KITE_W, KITE_H);
-            for (int y = 0; y < KITE_H; y++)
-                for (int x = 0; x < KITE_W; x++) {
+        if (bad) wrong("pixels are not the model's, in picture", bad, panel.pictures);
+        else good++;
+        if (ppm.count(good)) {
+            FILE* f = fopen(ppm[good].c_str(), "wb");
+            fprintf(f, "P6 320 240 255\n");
+            for (int y = 0; y < 240; y++)
+                for (int x = 0; x < 320; x++) {
                     const int p = panel.seen[y][x];
                     fputc((p >> 11) * 255 / 31, f), fputc((p >> 5 & 63) * 255 / 63, f), fputc((p & 31) * 255 / 31, f);
                 }
             fclose(f);
         }
     }
-    if (raw) fclose(raw);
-    if (panel.pictures < want + 2) wrong("too few pictures", panel.pictures);
+    if (good < want && !esp.over) wrong("too few pictures", panel.pictures);
     if (!panel.on) wrong("the display is not on");
     if (panel.min_cycle < 66000 || panel.min_low < 15000 || panel.min_high < 15000 || panel.min_setup < 10000) wrong("the bus is too fast");
     if (panel.min_ahead < 0) wrong("the panel shows columns before they are there");
-    printf("%ld test cards and %ld pictures equal to the model, of %ld different packets; %d errors\n", cards, good, different, errors);
-    printf("simulated %.2f s; a picture takes %.2f ms of %.2f; a packet %.2f ms\n", now / 1e12, panel.took / 1e9, Panel::REFRESH / 1e9, esp.spent / 1e9);
-    printf("the wire: %ld bytes heard, asked %ld times; %ld times noise\n", esp.heard, esp.asked, esp.wire.noise);
-    if (esp.heard < want * 10) wrong("too little heard", esp.heard);
-    printf("bus: cycle %.1f ns, low %.1f, high %.1f, setup %.1f; at least %.0f us ahead of the panel\n", panel.min_cycle / 1e3, panel.min_low / 1e3,
-           panel.min_high / 1e3, panel.min_setup / 1e3, panel.min_ahead / 1e6);
+    printf("%ld pictures in which grains moved, then %ld pictures and %ld windows equal to the model; %d errors\n", moved, good, esp.windows, errors);
+    printf("simulated %.2f s; a picture takes %.2f ms of %.2f; at most %.2f ms to send one\n", now / 1e12, panel.took / 1e9, Panel::REFRESH / 1e9, esp.most / 1e9);
+    printf("the wire: %ld bytes heard; %ld times noise. The light: %.0f, %.0f, %.0f of 255\n", esp.heard, esp.wire.noise, 255. * light[0] / dark, 255. * light[1] / dark, 255. * light[2] / dark);
+    printf("bus: cycle %.1f ns, low %.1f, high %.1f, setup %.1f; at least %.0f us ahead of the panel\n", panel.min_cycle / 1e3, panel.min_low / 1e3, panel.min_high / 1e3, panel.min_setup / 1e3,
+           panel.min_ahead / 1e6);
     return errors != 0;
 }

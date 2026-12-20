@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Anne Jan Brouwer
 // SPDX-License-Identifier: MIT
-// The kite of the MCH2022 badge in golden wind: the iCE40UP5K's pins and clock.
+// The ground of the MCH2022 badge: the iCE40UP5K's pins and clock.
 `default_nettype none
 module top (
     input  wire       clk_in,
@@ -16,7 +16,8 @@ module top (
     output wire       lcd_rst_n,
     input  wire       lcd_mode,
     input  wire       lcd_fmark,
-    input  wire [7:0] pmod
+    input  wire [7:0] pmod,
+    output wire [2:0] led
 );
     // ---- 12 MHz times 80 / 32 is 30 MHz
     wire clk, locked;
@@ -49,37 +50,32 @@ module top (
     always @(posedge clk) mode <= {mode[0], lcd_mode};
 
     // ---- The parts
-    wire miso, first, spi_strobe, last, loaded, step, ready, hungry, load, start, done, strobe;
+    wire miso, first, spi_strobe, last, hungry, load, start, done, strobe;
     wire cs, reset, rs, wr_n;
-    wire [7:0] data, d, table_data;
-    wire [1:0] table_write;
-    wire [13:0] table_addr;
-    wire [31:0] column;
-    wire [287:0] regs;
+    wire [7:0] data, d, more;
+    wire [10:0] more_addr;
     wire [135:0] heard;
     wire [15:0] pixel;
+    wire [23:0] rgb;
+    reg loaded;
+    always @(posedge clk) loaded <= load;  // nothing to wait for
     spi spi_i (
         .clk(clk), .spi_clk(spi_clk), .spi_cs_n(spi_cs_n), .spi_mosi(spi_mosi), .spi_miso(miso), .answer(heard),
-        .first(first), .strobe(spi_strobe), .data(data), .last(last)
+        .more_addr(more_addr), .more(more), .first(first), .strobe(spi_strobe), .data(data), .last(last)
     );
     ear ear_i (.clk(clk), .rst(rst), .pins(pmod), .take(first), .answer(heard));
-    store store_i (
+    ground ground_i (
         .clk(clk), .rst(rst),
         .spi_first(first), .spi_strobe(spi_strobe), .spi_data(data), .spi_last(last),
-        .table_write(table_write), .table_addr(table_addr), .table_data(table_data),
-        .load(load), .loaded(loaded), .step(step), .column(column), .regs(regs), .ready(ready), .hungry(hungry)
-    );
-    wind wind_i (
-        .clk(clk), .rst(rst || !mode[1]), .start(start), .done(done),
-        .regs(regs), .column(column), .step(step), .ready(ready),
-        .table_write(table_write), .table_addr(table_addr), .table_data(table_data),
-        .strobe(strobe), .pixel(pixel)
+        .spi_clk(spi_clk), .window_addr(more_addr), .window_q(more),
+        .start(start), .done(done), .strobe(strobe), .pixel(pixel), .hungry(hungry), .led(rgb)
     );
     lcd lcd_i (
         .clk(clk), .on(mode[1] && !rst), .fmark(lcd_fmark),
         .load(load), .loaded(loaded), .start(start), .done(done), .strobe(strobe), .pixel(pixel),
         .cs(cs), .reset(reset), .d(d), .rs(rs), .wr_n(wr_n)
     );
+    led led_i (.clk(clk), .on(!rst), .rgb(rgb), .pins(led));
 
     // ---- The pins. Chip select, reset and the interrupt are only ever pulled low: the
     // badge has resistors that pull them up. The bus is ours only while lcd_mode is high.

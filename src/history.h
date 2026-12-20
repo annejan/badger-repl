@@ -8,7 +8,12 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#ifdef OWN_GROUND
+#include "own_ground.h"
+#else
 #define GROUND 96  // the first row below the sky
+#define LAYERS 9
+#endif
 
 typedef struct {
     int      year, top;              // and the row where it starts, more or less
@@ -17,7 +22,6 @@ typedef struct {
     uint32_t stain[2];               // what is left of the badges' own colours
 } layer_t;
 
-#define LAYERS 9
 extern const layer_t layers[LAYERS + 1];  // the last one is the end of the world
 
 // The layers of so many years before 2027, with all that is in them. In parts,

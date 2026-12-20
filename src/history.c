@@ -16,6 +16,7 @@
 #include "grains.h"
 #include "plat.h"
 
+#ifndef OWN_GROUND
 const layer_t layers[LAYERS + 1] = {
     {2027, 96, {0x24160E, 0x6A4628}, 0x8C6838, {0x3C342E, 0xA89C88}, {0x32241A, 0xF0E0BC}, {0x8CB040, 0xD02818}},
     {2026, 152, {0x4A2812, 0x9A5E2E}, 0xC89050, {0x40352E, 0xC4B49C}, {0x2C1A10, 0xF6E6C4}, {0xE8B090, 0xB02818}},
@@ -28,6 +29,7 @@ const layer_t layers[LAYERS + 1] = {
     {2017, 1038, {0x0A1020, 0x283C60}, 0x50709C, {0x1C2438, 0x80A8CC}, {0x060A14, 0xE8F2FA}, {0x2C60B0, 0x30B8D0}},
     {0, WORLD_H, {0, 0}, 0, {0, 0}, {0, 0}, {0, 0}},
 };
+#endif
 
 static uint32_t luck;
 static int dice(int n) {
@@ -468,8 +470,10 @@ static void name(const char* t, int x, int y, int size, int kind) {
 // ---- The ground itself ----
 
 // Nothing hard between these: here the badger goes down
+#ifndef SHAFT_L
 #define SHAFT_L 178
 #define SHAFT_R 222
+#endif
 static bool shaft(int x, int r) {
     return x + r >= SHAFT_L && x - r <= SHAFT_R;
 }
@@ -541,6 +545,7 @@ static void shell(int x, int y, float r, float turn) {
     for (int i = 0; i < 14; i++) line(ROCK(5), 20 + r * 0.72f * cosf((float)i * 0.45f), 20 + r * 0.72f * sinf((float)i * 0.45f), 20 + r * 0.9f * cosf((float)i * 0.45f), 20 + r * 0.9f * sinf((float)i * 0.45f), 1);
     lay(40, 40, x, y, 0, 12);
 }
+#ifndef OWN_GROUND
 bool history_fill(int back, int part) {
     if (plate == NULL) plate = plat_alloc(PLATE * PLATE);
     int n = 0;
@@ -615,3 +620,4 @@ bool history_fill(int back, int part) {
     }
     return part < n;
 }
+#endif

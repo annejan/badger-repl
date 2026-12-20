@@ -8,7 +8,8 @@ module board (
     input  wire       spi_clk, spi_cs_n, spi_mosi, lcd_mode, lcd_fmark,
     input  wire [7:0] pmod,
     output wire       miso, irq_n, rs, wr_n, cs_n, rst_n,
-    output wire [7:0] d
+    output wire [7:0] d,
+    output wire [2:0] led
 );
     tri1 w_irq, w_cs, w_rst, w_rs, w_wr;
     tri0 w_miso;
@@ -16,7 +17,7 @@ module board (
     top top_i (
         .clk_in(clk), .spi_clk(spi_clk), .spi_cs_n(spi_cs_n), .spi_mosi(spi_mosi), .spi_miso(w_miso), .irq_n(w_irq),
         .lcd_d(w_d), .lcd_rs(w_rs), .lcd_wr_n(w_wr), .lcd_cs_n(w_cs), .lcd_rst_n(w_rst),
-        .lcd_mode(lcd_mode), .lcd_fmark(lcd_fmark), .pmod(pmod)
+        .lcd_mode(lcd_mode), .lcd_fmark(lcd_fmark), .pmod(pmod), .led(led)
     );
     assign {miso, irq_n, rs, wr_n, cs_n, rst_n, d} = {w_miso, w_irq, w_rs, w_wr, w_cs, w_rst, w_d};
 endmodule

@@ -67,3 +67,12 @@ module SB_SPRAM256KA (
             end else DATAOUT <= ram[ADDRESS];
         end
 endmodule
+
+module SB_RGBA_DRV #(
+    parameter CURRENT_MODE = "", RGB0_CURRENT = "", RGB1_CURRENT = "", RGB2_CURRENT = ""
+) (
+    input  wire CURREN, RGBLEDEN, RGB0PWM, RGB1PWM, RGB2PWM,
+    output wire RGB0, RGB1, RGB2
+);
+    assign {RGB2, RGB1, RGB0} = {RGB2PWM, RGB1PWM, RGB0PWM} & {3{CURREN && RGBLEDEN}};  // here 1 is light
+endmodule

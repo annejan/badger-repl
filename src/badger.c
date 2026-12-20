@@ -1579,9 +1579,13 @@ static uint16_t colour_of(char c) {
         default: return RGB(0x682684);  // the lines, his glasses, the band of the hat
     }
 }
+#ifdef OWN_GROUND
+#define dot(SCREEN, X, Y, COLOUR) ((void)(SCREEN), overlay_dot(X, Y, COLOUR))
+#else
 static void dot(uint16_t* screen, int x, int y, uint16_t colour) {
     if (x >= 0 && y >= 0 && x < SCREEN_W && y < SCREEN_H) screen[y * SCREEN_W + x] = colour;
 }
+#endif
 static struct {
     int flip, tall, foot;  // foot: the row of his feet in the world
 } now;
@@ -1643,8 +1647,13 @@ static void draw_him(uint16_t* screen, int camera) {
             if (col < 0 || col >= SHEET_W || sheet[row][col] == '.') continue;
             const int x = X + dx + wave + how.x, y = foot - d * up + d * tilted(dx, up);
             uint16_t  c = colour_of(sheet[row][col]);
+#ifndef OWN_GROUND  // there the FPGA does it
             if (grains_at(x, y + camera) == G_WATER) c = (uint16_t)(((c & 0xF7DE) >> 1) + (0x22D6 >> 1 & 0x7BEF));
+#endif
             dot(screen, x, y, c);
+#ifdef OWN_GROUND
+            body_dot(x, y + camera);
+#endif
             int16_t* was = &below[dx + 2 * SHEET_W];
             if (how.planted && *was == y + 2 * d) dot(screen, x, y + d, c);
             *was = (int16_t)y;

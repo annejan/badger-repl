@@ -8,10 +8,14 @@
 
 #include <stdint.h>
 
+#ifdef OWN_GROUND  // another badge: a ground of its own size, and an FPGA that moves the grains
+#include "own_ground.h"
+#else
 #define SCREEN_W 400
 #define SCREEN_H 240
 #define WORLD_W  SCREEN_W
 #define WORLD_H  (SCREEN_H * 5)  // deep: the camera goes down with the badger
+#endif
 
 // Fire burns wood and letters, rises and goes out. Wood (roots, grass) and bone
 // (fossils) stay. Letters fall like sand. Neon stays: the hotel. Crystal stays too:
@@ -33,4 +37,5 @@ int  grains_gravity_now(void);
 void grains_lean(int l);              // the badge is tilted: -8 all to the left, 0 level, 8 all to the right
 void grains_step(int top);          // one step of the rows on the screen and some around it
 const uint16_t* grains_look(int y);  // the colours of those, all 256
+int  grains_table(int y);            // which set of colours a row has
 void grains_draw(uint16_t* rgb565, int top);  // SCREEN_W x SCREEN_H from that row; starts at a multiple of 4 bytes

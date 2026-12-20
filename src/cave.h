@@ -9,7 +9,11 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#ifdef OWN_GROUND
+#include "own_ground.h"
+#else
 #define CAVE_TOP  1052  // from here down the ground has the cave's colours
+#endif
 #define LEDGE_L   150
 #define LEDGE_R   246
 #define LEDGE     1168  // its first row of stone

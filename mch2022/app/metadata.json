@@ -1,6 +1,6 @@
 {
-  "name": "Kite",
-  "description": "The kite of the MCH2022 badge in golden wind. The FPGA computes every pixel while it is sent.",
+  "name": "Badger under MCH2022",
+  "description": "The badger digs through the camp of MCH2022 and finds what lies under it. The FPGA moves every grain of the ground.",
   "categories": ["graphics"],
   "version": "1",
   "author": "Anne Jan Brouwer",
@@ -10,7 +10,7 @@
       "targets": ["mch2022", "MCH2022 badge"],
       "revision": 1,
       "type": "appfs",
-      "executable": "kite.bin"
+      "executable": "badger.bin"
     }
   ]
 }
