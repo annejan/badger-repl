@@ -1,0 +1,38 @@
+// SPDX-FileCopyrightText: 2022 Nicolai Electronics
+// SPDX-FileCopyrightText: 2022 Sylvain Munaut
+// SPDX-FileCopyrightText: 2026 Anne Jan Brouwer
+// SPDX-License-Identifier: MIT
+// For lcd.v. The panel's numbers are those of badgeteam/esp32-component-spi-ili9341 and of
+// the selftest in badgeteam/mch2022-firmware-ice40 (fw/lcd.c), both MIT.
+// 0xx command, 1xx data, 2xx wait xx ms, 3xx reset on or off, 4xx wait for the panel's frame
+// mark, at most xx ms, 5 get the next packet, 6 send the pixels, 7xx go on at word xx
+301 201 300 278
+0cf 100 1c1 130
+0ed 164 103 112 181
+0e8 185 100 178
+0cb 139 12c 100 134 102
+0f7 120
+0ea 100 100
+0c0 123
+0c1 110
+0c5 13e 128
+0c7 186
+0b1 100 11b       // 70 pictures a second, the panel's default
+0b6 108 182 127
+0f2 100
+026 101
+0e0 10f 131 12b 10c 10e 108 14e 1f1 137 107 110 103 10e 109 100
+0e1 100 10e 114 103 111 107 131 1c1 148 108 10f 10c 131 136 10f
+03a 155           // 16 bits a pixel
+036 108           // 240 pixels down, then the next of 320 columns: as the panel scans
+035 100           // the frame mark on
+011 278           // wake up, 120 ms
+760
+@60               // one picture
+419
+500
+02a 100 100 100 1ef
+02b 100 100 101 13f
+02c 600
+029               // and only now the display on: no garbage at the start
+760

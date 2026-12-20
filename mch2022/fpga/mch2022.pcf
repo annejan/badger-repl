@@ -1,0 +1,26 @@
+# SPDX-FileCopyrightText: 2026 Anne Jan Brouwer
+# SPDX-License-Identifier: MIT
+# The pins that we use. The same as projects/_common/data/mch2022-prod.pcf in
+# badgeteam/mch2022-firmware-ice40: `make pins PCF=that file` compares them.
+set_io clk_in 35
+set_io -pullup yes irq_n 10
+set_io -pullup no spi_mosi 17
+set_io -pullup no spi_miso 14
+set_io -pullup no spi_clk 15
+set_io -pullup yes spi_cs_n 16
+set_io -pullup no lcd_d[0] 26
+set_io -pullup no lcd_d[1] 27
+set_io -pullup no lcd_d[2] 31
+set_io -pullup no lcd_d[3] 32
+set_io -pullup no lcd_d[4] 34
+set_io -pullup no lcd_d[5] 37
+set_io -pullup no lcd_d[6] 38
+set_io -pullup no lcd_d[7] 42
+set_io -pullup yes lcd_rs 11
+set_io -pullup yes lcd_wr_n 23
+set_io -pullup yes lcd_cs_n 28
+set_io -pullup no lcd_mode 43
+set_io -pullup no lcd_rst_n 36
+set_io -pullup no lcd_fmark 25
+set_frequency clk_in 12
+set_frequency spi_clk 80

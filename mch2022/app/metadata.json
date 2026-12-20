@@ -1,0 +1,16 @@
+{
+  "name": "Kite",
+  "description": "The kite of the MCH2022 badge in golden wind. The FPGA computes every pixel while it is sent.",
+  "categories": ["graphics"],
+  "version": "1",
+  "author": "Anne Jan Brouwer",
+  "license_type": "MIT",
+  "application": [
+    {
+      "targets": ["mch2022", "MCH2022 badge"],
+      "revision": 1,
+      "type": "appfs",
+      "executable": "kite.bin"
+    }
+  ]
+}

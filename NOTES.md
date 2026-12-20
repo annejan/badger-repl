@@ -271,7 +271,11 @@ lines.txt`, or a line with `!` before it on the badge's USB console.
   15.1 (tunnel); a loop without end stops at Ctrl-C.
 - `sha2017/`: the first badge's own part, in a simulator of its e-ink; it builds, and
   has never run on a badge. Its README has the safe first try.
-- `mch2022/`: the kite in golden wind, for the FPGA. Tools: `~/.local/opt/oss-cad-suite`.
+- `mch2022/`: the kite in golden wind, computed by the FPGA: Verilog, a bench, the
+  bitstream (28 % of the chip, 48.8 MHz reached of 30 needed) and the ESP32 app. The
+  simulated screen equals the C model bit for bit (`make test`); never ran on a badge,
+  no sound yet. Its README has the first try, by SD card. Tools:
+  `~/.local/opt/oss-cad-suite`.
 - `tools/kit.py` makes the package for a graphic artist (`artist-kit.zip`, under 20 MB;
   only its README is in git); `tools/art.py import` takes their drawings. After a
   change of the film: correct the times in `kit.py`, and look that Hacker Hotel's

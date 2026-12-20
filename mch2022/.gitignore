@@ -1,0 +1,4 @@
+build/
+app/build/
+app/managed_components/
+app/sdkconfig_*
