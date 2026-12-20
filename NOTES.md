@@ -26,6 +26,12 @@ the human.
   love to see some other spectacular things <3"
 - "snake and badger are friends"
 
+- On the mascots and the plan so far: "I agree with . . everything sofar . .
+  except for the new digging animation . . the original (seen from the top/back
+  .. however you would call it) is better than the 90 degree turned walking
+  version we have now .. needs more bespoke animation .. also . .what is this
+  thing it has in its mouth . . a cellphone?" (his nose, when he sniffs)
+
 ## When and where
 
 **Hacker Hotel 2027: 19 to 21 February 2027**, Hotel Zuiderduin, Egmond aan Zee
@@ -235,6 +241,11 @@ Now here too: `src/demo.c` (the film, the camera), `term.c` (the prompt),
 lines.txt`, or a line with `!` before it on the badge's USB console.
 
 ## Rules from the other projects
+
+- **Sound at night**: the human sleeps next to the badge: "keep the badge runs at
+  50% audio volume or less". `VOLUME` in `main/main.c` is 40. The film starts again
+  by itself, with music: after a test, send `!^D` and leave the badge in the
+  launcher.
 
 - The badge is shared with other sessions: `badge_claim` first, `appfs_install`
   and `fs_upload` only, never flash. Release it after. The `tanmatsu` skill

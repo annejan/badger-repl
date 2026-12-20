@@ -49,6 +49,7 @@ static char const TAG[] = "badger";
 #define DATA_DIR SD_ROOT "/badger"
 #define PIC_W    SCREEN_W
 #define PIC_H    SCREEN_H
+#define VOLUME   40  // at the start; tpk_audio's own is 100, which wakes people up
 
 // The BSP owns the SD card. A card that was busy in the launcher a moment ago
 // can need a second try.
@@ -111,7 +112,13 @@ static void read_console(void) {
     static char line[160];
     static int  length;
     static bool waits;  // a whole line, for when the prompt is back
+    static uint32_t last;
     uint8_t     c;
+    // half a line and then nothing: an echo, not somebody's
+    if (usb_serial_jtag_ll_rxfifo_data_available()) {
+        if (plat_ms() - last > 300) length = 0;
+        last = plat_ms();
+    }
     while (!waits && usb_serial_jtag_ll_rxfifo_data_available() && usb_serial_jtag_ll_read_rxfifo(&c, 1) == 1) {
         if (c == '\n' || c == '\r') {
             line[length] = '\0';
@@ -150,6 +157,8 @@ static void read_key(const bsp_input_event_t* event) {
         case BSP_INPUT_NAVIGATION_KEY_UP: demo_key(KEY_UP); break;
         case BSP_INPUT_NAVIGATION_KEY_DOWN: demo_key(KEY_DOWN); break;
         case BSP_INPUT_NAVIGATION_KEY_F1: demo_key(KEY_FILM); break;
+        case BSP_INPUT_NAVIGATION_KEY_VOLUME_UP: tpk_audio_set_volume(tpk_audio_get_volume() + 5); break;
+        case BSP_INPUT_NAVIGATION_KEY_VOLUME_DOWN: tpk_audio_set_volume(tpk_audio_get_volume() - 5); break;
         default: break;
     }
 }
@@ -258,6 +267,7 @@ void app_main(void) {
     }
 
     // Sound: start before the first frame, measure, then mix at that rate.
+    tpk_audio_set_volume(VOLUME);
     if (tpk_audio_ring_start() != ESP_OK) {
         ESP_LOGE(TAG, "The sound did not start");
         leave();
@@ -356,8 +366,8 @@ void app_main(void) {
                      (unsigned long)shown.signal_timeouts, (unsigned long)tpk_audio_ring_level(),
                      (unsigned long)underruns, (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
                      (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
-            ESP_LOGI(TAG, "DEMO frame %.2f ms, worst %.2f; sound %.2f ms", frame_us / 1000.0f / made, worst_us / 1000.0f,
-                     sound_us / 1000.0f / made);
+            ESP_LOGI(TAG, "DEMO frame %.2f ms, worst %.2f; sound %.2f ms, volume %d", frame_us / 1000.0f / made, worst_us / 1000.0f,
+                     sound_us / 1000.0f / made, tpk_audio_get_volume());
             frame_us = sound_us = worst_us = 0;
             last_shown = shown.presented;
             made       = 0;
