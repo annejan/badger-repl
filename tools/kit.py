@@ -67,7 +67,7 @@ GIFS = [
     ("she-rides", SNAKE, 22, 27, (152, 46, 96, 66)),
     ("hoverboard", "import world\nworld.dimensions(3)\n", 5, 7.2, (100, 70, 206, 166)),
 ]
-FILM = [(22, 31), (36, 78), (92, 108), (124, 136), (145, 168)]  # without the drawing of the hotel, at the beginning and at the end: that is not ours
+FILM = [(14, 30), (33, 70), (72, 83), (90, 103), (119, 129), (139, 166)]  # without the drawing of the hotel, at the beginning and at the end: that is not ours
 
 
 def run(*a, **k):
@@ -288,7 +288,7 @@ def film():
         cut += f"[0:v]trim={a}:{b},setpts=PTS-STARTPTS[v{i}];[1:a]atrim={a}:{b},asetpts=PTS-STARTPTS,afade=d=0.4,afade=t=out:st={b - a - 0.4}:d=0.4[a{i}];"
     cut += "".join(f"[v{i}][a{i}]" for i in range(len(FILM))) + f"concat=n={len(FILM)}:v=1:a=1[v][a];[v]scale=800:480:flags=neighbor[w]"
     run("ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb565le", "-s", "400x240", "-r", "30", "-i", WORK / "v", "-f", "s16le", "-ar", "48000", "-ac", "2", "-i", WORK / "a",
-        "-filter_complex", cut, "-map", "[w]", "-map", "[a]", "-c:v", "libx264", "-preset", "medium", "-crf", "30", "-pix_fmt", "yuv420p", "-threads", "4", "-c:a", "aac", "-b:a", "112k",
+        "-filter_complex", cut, "-map", "[w]", "-map", "[a]", "-c:v", "libx264", "-preset", "medium", "-crf", "33", "-pix_fmt", "yuv420p", "-threads", "4", "-c:a", "aac", "-b:a", "112k",
         "-movflags", "+faststart", OUT / "film.mp4")
 
 
@@ -303,7 +303,7 @@ def main():
         frames = dict(pool.map(gif, GIFS))
     riders, scribble = team(), slam()
     names = ("surface", "digging", "snek", "cave", "flight", "tunnel")
-    screens = dict(zip(names, shots("film", "", [27, 58, 98, 134, 152, 164])))
+    screens = dict(zip(names, shots("film", "", [19, 45, 102, 126, 148, 163])))
     for name, im in screens.items():
         im.save(OUT / "screens" / f"{name}.png", optimize=True)
     overview(sheets, frames, riders, scribble, [(t, screens[n]) for n, t in (("digging", "He digs for treasure"), ("snek", "She comes along"), ("cave", "The first badge wakes up"), ("flight", "They fly off"))])

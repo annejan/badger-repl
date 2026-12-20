@@ -92,6 +92,7 @@ SHEETS = [
         ("walk-leg", "A leg of the walk, six pictures; or draw all twelve cells, in the order of the walk", "top", [f"leg{i}" for i in range(6)]),
         ("body", "Body and tail from the side", "top", ["body", "tail", "tail_up", "tail_low"]),
         ("head", "Heads: looks, speaks, nose up, sniffs, at you, happy at you", "top", ["head", "head_happy", "head_up", "head_sniff", "head_front", "head_front_happy"]),
+        ("peer", "He looks at you over his glasses, and blinks", "top", ["head_peer", "head_blink"]),
         ("side-arm", "The arm that digs a tunnel: forward, down, back", "top", ["arm0", "arm1", "arm2"]),
         ("hat", "The hat, for adventures", "top", ["hat"]),
     ]),

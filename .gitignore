@@ -12,3 +12,6 @@ desktop/micropython_embed/
 desktop/build-embed/
 __pycache__/
 ref/
+artist-kit/*
+!artist-kit/README.md
+artist-kit.zip

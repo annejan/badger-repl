@@ -264,6 +264,34 @@ lines.txt`, or a line with `!` before it on the badge's USB console.
 - `world.dimensions(3)` (`src/space.c`) is the last line of the film. Badge, version
   7: 60 fps all the way, frame 8.9 to 12.9 ms, worst 14.9 (tunnel), sound 2.2 to
   3.1; 123 KB internal free. No room for more per picture in the tunnel.
+- `src/fun.c` (gags), `src/wake.c` (the fossils wake up, SLAM), `src/py/modeggs.c`
+  (`help()`, `import this`, `import antigravity`), one mushroom in `history.c`. Places
+  of the fossils stand in `history.c` AND `wake.c`; the lake of 2022 also in `demo.c`
+  and `fun.c`. Badge, version 8, the whole film: 60 fps; frame 3.3 to 12.1 ms, worst
+  15.1 (tunnel); a loop without end stops at Ctrl-C.
+- `sha2017/`: the first badge's own part, in a simulator of its e-ink; it builds, and
+  has never run on a badge. Its README has the safe first try.
+- `mch2022/`: the kite in golden wind, for the FPGA. Tools: `~/.local/opt/oss-cad-suite`.
+- `tools/kit.py` makes the package for a graphic artist (`artist-kit.zip`, under 20 MB;
+  only its README is in git); `tools/art.py import` takes their drawings. After a
+  change of the film: correct the times in `kit.py`, and look that Hacker Hotel's
+  drawing is not in it.
+- `world.hotel()` and the end of the 3D flight are made after Hacker Hotel's drawing:
+  ask them before the release.
+
+### Questions for the human
+
+1. The words by Claude: "10", a heart, "your turn" (first badge); "treasure!"; the text
+   of `import this`; on the SHA2017 "Snakestone", "Please do not dig.", `b.energy`.
+2. `[badger, badger, badger]` and one mushroom: clear enough, or too much?
+3. "check-out is at... NEVER!" comes from the Hacker Hotel 2020 comic: may we? And that
+   badge's fault sign (red eyes, red diamond) as a joke: fine with its makers?
+4. Disobey 2020: where is its RIGHT button?
+5. The artist: who, paid or a gift? Are the dates (15 and 31 January) and CC BY 4.0
+   right? May "An AI typed all its animals, pixel by pixel" stay?
+6. The SHA2017 badge: does it start, are its lights and motor soldered on, which panel,
+   is the battery flat and healthy? May a visitor's last line stay on its screen?
+
 - Scouts' reports for later: `ref/scout/` (not in git): MCH2022 with its FPGA,
   SHA2017, and 32 ideas for more fun. **Trap**: the MCH2022 and the Tanmatsu have
   the same USB id 16d0:0f9a; unplug the Tanmatsu before using the MCH tools.
