@@ -5,7 +5,7 @@ OSS      ?= $(HOME)/.local/opt/oss-cad-suite/bin
 B        ?= $(CURDIR)/build
 PICTURES ?= 200
 SEEDS    ?= 1 2 3 4
-V        := fpga/top.v fpga/spi.v fpga/store.v fpga/wind.v fpga/table16k.v fpga/lcd.v
+V        := fpga/top.v fpga/spi.v fpga/ear.v fpga/store.v fpga/wind.v fpga/table16k.v fpga/lcd.v
 HEX      := $(B)/wave.hex $(B)/lcd.hex
 MODEL    := model/pixel.c common/kite.c
 CFLAGS   ?= -O2 -Wall -Wextra
@@ -43,11 +43,11 @@ $(B)/gates: $(B)/gates.v $(B)/bench
 test-gates: $(B)/gates
 	cd $(B) && ./gates 20
 
-# ---- The bitstream. Several seeds at the same time; the fastest one wins.
+# ---- The bitstream. Several seeds at the same time; the fastest one wins, and tools/report.py refuses a slow one.
 $(B)/kite.json: $(V) $(HEX)
 	cd $(B) && $(OSS)/yosys -ql yosys.log -p "read_verilog $(addprefix $(CURDIR)/,$(V)); synth_ice40 -device u -top top -json kite.json; tee -o stat.txt stat"
 $(B)/seed%.asc: $(B)/kite.json fpga/mch2022.pcf
-	$(OSS)/nextpnr-ice40 -q --up5k --package sg48 --json $< --pcf fpga/mch2022.pcf --freq 30 --seed $* --asc $@ --report $(B)/seed$*.json -l $(B)/seed$*.log
+	$(OSS)/nextpnr-ice40 -q --up5k --package sg48 --json $< --pcf fpga/mch2022.pcf --freq 30 --timing-allow-fail --seed $* --asc $@ --report $(B)/seed$*.json -l $(B)/seed$*.log
 $(B)/kite.bin: $(SEEDS:%=$(B)/seed%.asc) tools/report.py
 	best=$$(python3 tools/report.py $(SEEDS:%=$(B)/seed%.json)) && $(OSS)/icepack $(B)/$$best.asc $@ && ls -l $@
 bitstream: $(B)/kite.bin

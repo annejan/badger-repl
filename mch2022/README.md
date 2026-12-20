@@ -11,6 +11,12 @@ The test card was right the first time, then the app: 79 pictures a second sent,
 HOME goes back to the launcher. The sky is purple to the eye; a photo makes it blue. The human asked
 for a darker one, to match the board: done the same day in `common/kite.c`.
 
+**It listens to the Tanmatsu.** One wire from the middle row of the Tanmatsu's CATT, through 1 kilohm,
+to any signal pin of the PMOD here (the upper four rows), and ground to ground (the fifth row; the sixth
+is 3.3 V: not that one). Then the beat and the gusts are the demo's. Without the Tanmatsu it keeps its
+own beat. `fpga/ear.v` hears the bytes, the app asks for them before each picture, `../src/line.c`
+understands them. On the badge it runs and the open pins are quiet; with a wire: not tried yet.
+
 | Folder | What |
 |---|---|
 | `common/kite.c` | What the ESP32 sends for each picture. The app, the model and the test all use this code. |

@@ -2,8 +2,8 @@
 # SPDX-FileCopyrightText: 2026 Anne Jan Brouwer
 # SPDX-License-Identifier: CC0-1.0
 idf_component_register(
-	SRCS "main.c" "fpga.c" "../../common/kite.c"
-	INCLUDE_DIRS "." "../../common"
+	SRCS "main.c" "fpga.c" "../../common/kite.c" "../../../src/line.c"
+	INCLUDE_DIRS "." "../../common" "../../../src"
 	EMBED_FILES "kite.bin" "tables.bin"  # made by `make bitstream` in the folder above
 	PRIV_REQUIRES badge-bsp esp_driver_gpio esp_driver_spi esp_timer
 )

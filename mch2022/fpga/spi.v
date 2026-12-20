@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Anne Jan Brouwer
 // SPDX-License-Identifier: MIT
 // The ESP32 sends: bytes, the high bit first, SPI mode 0, while spi_cs_n is low.
-// Up to 40 MHz: a byte then lasts 6 clocks of 30 MHz. It answers ID, again and again.
+// Up to 40 MHz: a byte then lasts 6 clocks of 30 MHz. It answers ID, then `answer`, then zeros.
 `default_nettype none
 module spi #(
     parameter [7:0] ID = 8'h6b
@@ -13,6 +13,7 @@ module spi #(
     /* verilator lint_on SYNCASYNCNET */
     input  wire       spi_mosi,
     output reg        spi_miso,
+    input  wire [135:0] answer,  // must stay as it is from 4 clocks after `first` on
     output wire       first,   // a transaction begins
     output wire       strobe,  // a byte is there
     output reg  [7:0] data,
@@ -23,10 +24,23 @@ module spi #(
     reg [6:0] shift;
     reg [7:0] hold;
     reg       flip;  // turns over with each byte
+    reg       later;  // the first byte is over
+    reg [135:0] rest;
     initial flip = 0;
     always @(posedge spi_clk or posedge spi_cs_n)
-        if (spi_cs_n) n <= 0;
-        else n <= n + 1;
+        if (spi_cs_n) begin
+            n <= 0;
+            later <= 0;
+        end else begin
+            n <= n + 1;
+            if (n == 7) later <= 1;
+        end
+    localparam [7:0] NEXT = {1'b0, ID[0], ID[1], ID[2], ID[3], ID[4], ID[5], ID[6]};  // no arithmetic: it must be fast
+    reg         soon;  // the next bit to answer: chosen half a clock before it goes out
+    always @(posedge spi_clk)
+        if (later) {soon, rest} <= {rest, 1'b0};
+        else if (n == 7) {soon, rest} <= {answer, 1'b0};
+        else soon <= NEXT[n];
     always @(posedge spi_clk) begin
         shift <= {shift[5:0], spi_mosi};
         if (n == 7) begin
@@ -36,7 +50,7 @@ module spi #(
     end
     always @(negedge spi_clk or posedge spi_cs_n)
         if (spi_cs_n) spi_miso <= ID[7];
-        else spi_miso <= ID[~n];
+        else spi_miso <= soon;
 
     // ---- On ours. The end comes one clock later, so never before the last byte.
     reg [3:0] flips;

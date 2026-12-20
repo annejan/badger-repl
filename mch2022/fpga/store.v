@@ -51,13 +51,13 @@ module store (
             end
             if (spi_first) begin
                 head <= 1;
-                open <= 1;
                 kind <= 0;
             end
             if (spi_strobe && head) begin
                 head <= 0;
                 at   <= 0;
                 kind <= spi_data[7:2] == 0 ? spi_data[1:0] : 0;
+                open <= spi_data == 1;          // other transactions hold nothing up
                 if (spi_data == 1) fresh <= 0;  // the copy that was not shown yet is written over
             end
             if (more && ~&at) at <= at + 1;

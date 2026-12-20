@@ -30,8 +30,9 @@ static uint8_t* colour(uint8_t* to, int red, int green, int blue) {
     return put(to, (red >> 3) << 11 | (green >> 2) << 5 | blue >> 3, 2);
 }
 void kite_picture(kite_t* k, double t, double dt, uint8_t packet[KITE_PACKET]) {
-    const double beat = t * 124 / 60, in = beat - floor(beat), kick = exp(-in * 5);
-    k->gone += (1.1 + 1.6 * kick) * dt * 60;  // a gust on every beat
+    const double beat = k->beat, in = beat - floor(beat), kick = fmax(exp(-in * 5), k->gust);
+    k->gone += (1.1 + 1.6 * kick + 5 * k->gust) * dt * 60;  // a gust on every beat
+    k->gust *= exp(-dt * 2.5);
     const int    blow = (int)(k->gone * 1.3), hit = (int)(kick * 255);
     const double turn = .12 * sin(t * 1.1) + .10 * sin(t * 2.7) - .16 * kick, big = 1.02 + .10 * sin(t * .6) + .05 * kick;
     const double c = cos(turn) * big, s = sin(turn) * big;

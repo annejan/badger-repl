@@ -12,6 +12,7 @@ enum { SOUND_KEY, SOUND_ENTER, SOUND_ERROR, SOUND_DIG, SOUND_LAND, SOUND_SNAKE, 
 
 void     sound_reset(void);                               // silence: the tracks, the song and all settings gone
 void     sound_event(int sound);                          // from either thread; no lock needed
+unsigned sound_asked(int sound);                          // how often, since the start
 void     sound_mix(int16_t* stereo, int frames, int rate);  // main thread, no lock held
 void     sound_found(uint32_t rgb);                       // SOUND_FOUND, soft; the light in that colour
 void     sound_dark(int eyes);                            // 1: at once no music, only effects and the room, and no light; 2: two lights look; 0: all is back

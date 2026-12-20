@@ -17,6 +17,7 @@
 #include "freertos/queue.h"
 #include "freertos/task.h"
 #include "kite.h"
+#include "line.h"
 #include "soc/rtc_cntl_reg.h"
 
 static const char* TAG = "kite";
@@ -67,6 +68,33 @@ static void send_tables(uint8_t* buffer) {
         ESP_ERROR_CHECK_WITHOUT_ABORT(fpga_send(buffer, part + 3));
     }
 }
+// The conductor, if there is one: its beat, and what falls there is a gust here
+static void listen(kite_t* kite, line_t* line, double now) {
+    static int     state = -1, count = -1;
+    static double  began;
+    uint8_t        heard[FPGA_HEARD];
+    if (fpga_heard(heard) != ESP_OK || heard[0] != KITE_ID) return;
+    int more = count < 0 ? 0 : (uint8_t)(heard[1] - count);
+    if (more > 16) more = 16;
+    count = heard[1];
+    for (int i = 16 - more; i < 16; i++) {
+        const int event = line_byte(line, heard[2 + i], now);
+        if (event) {
+            ESP_LOGI(TAG, "the conductor: event %d", event);
+            const double gust = event == LINE_SLAM ? 1 : event == LINE_DROP ? .8 : .35;
+            if (gust > kite->gust) kite->gust = gust;
+        }
+    }
+    const int was = state;
+    state = line_now(line, now, &kite->beat);
+    if (state == LINE_ALONE) kite->beat = now * 124 / 60;
+    if (state == LINE_REST) kite->beat = KITE_QUIET;
+    if (state != was) {
+        static const char* const name[] = {"alone", "no music", "music"};
+        ESP_LOGI(TAG, "the conductor: %s; after %.1f s, %u messages, %u bytes that were none", name[state], now - began, line->good, line->bad);
+        began = now;
+    }
+}
 void app_main(void) {
     const bsp_configuration_t config = {0};
     const esp_err_t           res = bsp_device_initialize(&config);
@@ -80,12 +108,14 @@ void app_main(void) {
     fpga_take_screen();
 
     kite_t  kite = {0};
+    line_t  line = {0};
     int64_t start = esp_timer_get_time(), before = start, report = start;
     int     pictures = 0, late = 0;
     int64_t busy = 0;
     buffer[0] = KITE_COMMAND;
     while (true) {
         const int64_t now = esp_timer_get_time();
+        listen(&kite, &line, (double)(now - start) / 1e6);
         kite_picture(&kite, (double)(now - start) / 1e6, (double)(now - before) / 1e6, buffer + 1);
         lights(&kite);
         before = now;
@@ -97,7 +127,8 @@ void app_main(void) {
         vTaskDelay(1);
         pictures++;
         if (now - report > 5000000) {
-            ESP_LOGI(TAG, "%.1f pictures a second, %d us each, %d without an answer", pictures * 1e6 / (double)(now - report), (int)(busy / pictures), late);
+            ESP_LOGI(TAG, "%.1f pictures a second, %d us each, %d without an answer; %u messages, %.0f bpm", pictures * 1e6 / (double)(now - report), (int)(busy / pictures), late, line.good,
+                     line.bpm);
             report = now, pictures = late = 0, busy = 0;
         }
     }

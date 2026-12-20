@@ -12,6 +12,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "conduct.h"
 #include "demo.h"
 #include "plat.h"
 #include "sound.h"
@@ -116,6 +117,19 @@ int main(int argc, char** argv) {
         FILE* f = fopen(argv[3], "wb");
         if (f == NULL) return 1;
         for (int n = 0; n < atof(argv[2]) * FPS; n++) demo_frame(fb), sound_mix(sound, RATE / FPS, RATE), fwrite(sound, 4, RATE / FPS, f);
+        return fclose(f);
+    }
+    if (strcmp(what, "--wire") == 0 && argc > 3) {  // what the other badges are told: the frame, where the music is, the bytes
+        FILE* f = fopen(argv[3], "w");
+        if (f == NULL) return 1;
+        for (int n = 0; n < atof(argv[2]) * FPS; n++) {
+            one();
+            uint8_t   tell[CONDUCT_MOST];
+            const int bytes = conduct(tell);
+            fprintf(f, "%d %d %d ", n, sound_step(), sound_beat());
+            for (int i = 0; i < bytes; i++) fprintf(f, "%02x", tell[i]);
+            fprintf(f, "\n");
+        }
         return fclose(f);
     }
     if (strcmp(what, "--video") == 0 && argc > 4) {  // every other picture, rgb565, and the sound: tools/video.sh

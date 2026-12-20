@@ -23,6 +23,7 @@ int main(int argc, char** argv) {
     static uint8_t  packet[KITE_PACKET];
     kite_t          k = {0};
     for (int n = 0; n < atof(argc > 1 ? argv[1] : "10") * 60; n++) {
+        k.beat = n / 60. * 124 / 60;
         kite_picture(&k, n / 60., 1 / 60., packet);
         for (int y = 0; y < KITE_H; y++) {
             for (int x = 0; x < KITE_W; x++) line[x] = pixel(packet, x, y);

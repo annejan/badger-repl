@@ -33,7 +33,12 @@
 #include "freertos/task.h"
 #include "hal/usb_serial_jtag_ll.h"
 #include "nvs_flash.h"
+#include "conduct.h"
 #include "demo.h"
+#include "driver/gpio.h"
+#include "driver/uart.h"
+#include "esp_rom_gpio.h"
+#include "soc/gpio_sig_map.h"
 #include "plat.h"
 #include "sound.h"
 #include "tpk_audio.h"
@@ -49,6 +54,11 @@ static char const TAG[] = "badger";
 #define DATA_DIR SD_ROOT "/badger"
 #define PIC_W    SCREEN_W
 #define PIC_H    SCREEN_H
+#define WIRE        UART_NUM_1
+// The middle row of CATT: both its pins say the same, so a plug there cannot be wrong.
+// D2 and D6: tanmatsu_hardware.h of badge-bsp has them, but does not give them away.
+#define WIRE_PIN    5
+#define WIRE_PIN_TOO 4
 #define VOLUME   40  // at the start; tpk_audio's own is 100, which wakes people up
 
 // The BSP owns the SD card. A card that was busy in the launcher a moment ago
@@ -314,6 +324,14 @@ void app_main(void) {
     const int64_t  start_us   = beat_us;
     bool           profiling  = profile;
 
+    // The other badges: one wire, only outwards
+    const uart_config_t to_them = {.baud_rate = LINE_BAUD, .data_bits = UART_DATA_8_BITS, .parity = UART_PARITY_DISABLE, .stop_bits = UART_STOP_BITS_1, .source_clk = UART_SCLK_DEFAULT};
+    const bool wire = uart_driver_install(WIRE, 256, 512, 0, NULL, 0) == ESP_OK && uart_param_config(WIRE, &to_them) == ESP_OK &&
+                      uart_set_pin(WIRE, WIRE_PIN, UART_PIN_NO_CHANGE, UART_PIN_NO_CHANGE, UART_PIN_NO_CHANGE) == ESP_OK;
+    if (!wire) ESP_LOGW(TAG, "No wire to the other badges");
+    const gpio_config_t too = {.pin_bit_mask = BIT64(WIRE_PIN_TOO), .mode = GPIO_MODE_OUTPUT};  // this makes it a GPIO first
+    if (wire && gpio_config(&too) == ESP_OK) esp_rom_gpio_connect_out_signal(WIRE_PIN_TOO, UART1_TXD_PAD_OUT_IDX, false, false);
+
     lock = xSemaphoreCreateMutex();
     bsp_led_set_mode(false);
     demo_init(false);
@@ -351,6 +369,9 @@ void app_main(void) {
         sound_mix(sound, (int)frames, (int)rate);
         sound_us += esp_timer_get_time() - t0;
         tpk_audio_ring_write(sound, frames);
+        uint8_t   tell[CONDUCT_MOST];
+        const int bytes = conduct(tell);
+        if (wire && bytes > 0) uart_write_bytes(WIRE, tell, (size_t)bytes);  // it waits in a buffer: 0.5 ms for a message
 
         // One picture: draw into one the mailbox does not hold
         uint16_t* pic = NULL;

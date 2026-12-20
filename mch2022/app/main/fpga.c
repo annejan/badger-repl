@@ -4,6 +4,7 @@
 // The iCE40 of the MCH2022 badge, beside badge-bsp. How to load it and how to give it the
 // screen: from badgeteam/esp32-component-spi-ice40 and esp32-component-spi-ili9341 (both MIT).
 #include "fpga.h"
+#include <string.h>
 #include "driver/gpio.h"
 #include "driver/spi_master.h"
 #include "esp_check.h"
@@ -60,12 +61,15 @@ esp_err_t fpga_start(RP2040* rp2040, const uint8_t* bitstream, size_t length, ui
     }
     ESP_RETURN_ON_ERROR(load(rp2040, bitstream, length), TAG, "load");
     WORD_ALIGNED_ATTR uint8_t ask[4] = {0}, answer[4] = {0};
-    gpio_set_level(PIN_CS, 0);
-    const esp_err_t res = raw(slow, ask, sizeof(ask), answer);
-    gpio_set_level(PIN_CS, 1);
-    ESP_RETURN_ON_ERROR(res, TAG, "ask");
-    ESP_LOGI(TAG, "it answers %02x %02x %02x %02x", answer[0], answer[1], answer[2], answer[3]);
-    return answer[0] == id && answer[3] == id ? ESP_OK : ESP_ERR_INVALID_RESPONSE;
+    for (int i = 0; i < 2; i++) {  // its id comes first each time; then what it heard on the wire
+        gpio_set_level(PIN_CS, 0);
+        const esp_err_t res = raw(slow, ask, sizeof(ask), answer);
+        gpio_set_level(PIN_CS, 1);
+        ESP_RETURN_ON_ERROR(res, TAG, "ask");
+        ESP_LOGI(TAG, "it answers %02x %02x %02x %02x", answer[0], answer[1], answer[2], answer[3]);
+        if (answer[0] != id) return ESP_ERR_INVALID_RESPONSE;
+    }
+    return ESP_OK;
 }
 void fpga_stop(RP2040* rp2040) {
     rp2040_set_fpga(rp2040, false);
@@ -74,6 +78,15 @@ esp_err_t fpga_send(const uint8_t* bytes, size_t length) {
     gpio_set_level(PIN_CS, 0);
     const esp_err_t res = raw(fast, bytes, length, NULL);
     gpio_set_level(PIN_CS, 1);
+    return res;
+}
+esp_err_t fpga_heard(uint8_t answer[FPGA_HEARD]) {
+    WORD_ALIGNED_ATTR static const uint8_t ask[FPGA_HEARD] = {0};
+    WORD_ALIGNED_ATTR static uint8_t       got[FPGA_HEARD];
+    gpio_set_level(PIN_CS, 0);
+    const esp_err_t res = raw(slow, ask, FPGA_HEARD, got);
+    gpio_set_level(PIN_CS, 1);
+    memcpy(answer, got, FPGA_HEARD);
     return res;
 }
 bool fpga_hungry(void) {

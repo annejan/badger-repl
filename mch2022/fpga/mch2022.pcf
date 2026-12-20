@@ -22,5 +22,13 @@ set_io -pullup yes lcd_cs_n 28
 set_io -pullup no lcd_mode 43
 set_io -pullup no lcd_rst_n 36
 set_io -pullup no lcd_fmark 25
+set_io -pullup yes pmod[0] 47
+set_io -pullup yes pmod[1] 48
+set_io -pullup yes pmod[2] 4
+set_io -pullup yes pmod[3] 2
+set_io -pullup yes pmod[4] 44
+set_io -pullup yes pmod[5] 45
+set_io -pullup yes pmod[6] 3
+set_io -pullup yes pmod[7] 46
 set_frequency clk_in 12
 set_frequency spi_clk 80

@@ -227,23 +227,33 @@ through all ten years there. With other badges he can leave the screen instead.
 "in the final thing we want the tanmatso to "conduct" the demo . . might want to do that with
 some GPIO from CATT to the 3 other badges". Proposed, not built, nothing measured:
 
-- **One wire to all, plus ground.** A UART line from CATT D5 (GPIO 15, pin 5 of J4), 115200
-  baud, only outwards: "beat 17", "a badger comes in at x". Who is not there is not missed,
-  and the Tanmatsu alone stays complete. Pins from the boards' design files:
+- **One wire to all, plus ground.** A UART line, 115200 baud, only outwards. Who is not there
+  is not missed, and the Tanmatsu alone stays complete.
+  **Built for the Tanmatsu and the MCH2022 (2026-12-20): `src/line.c` (the messages, and who
+  listens), `src/conduct.c` (what is told), `mch2022/fpga/ear.v`. Each of the two runs or builds, but
+  the wire between them was never tried.** The human connects them on Tuesday 2026-12-22: two wires and
+  1 kilohm. First install the new build on the Tanmatsu (version 14 there does not conduct yet).
+  No complete SHA2017 badge was found so far; the human looks for one that week. The beat is told 4 times a beat with where in it and
+  the tempo; "no music" 4 times a second; and what lands, slams, drops, is found, and the burp.
+  Against the recorded film the listener is 0.02 beats off; with 1 byte in 10 broken too
+  (`mch2022/sim/line.c`). `desktop/badger --wire SECONDS out.txt` records what is told.
+- CATT, the badge upright and seen from the front, counts from below: row 1 is 3.3 V and ground, row 4
+  (the middle one) is our line, **on both its pins**, row 6 is ground on both, row 7 is 3.3 V.
+  Pins from the boards' design files:
 
 | Badge | Where the line goes in | Reads it |
 |---|---|---|
-| Tanmatsu | CATT pin 5 = D5 = GPIO 15; ground: pin 2, 11 or 12 | sends |
-| MCH2022 | PMOD (J4) pin 1 to 8, ground pin 9 or 10 | the FPGA only: our own design must read it and hand it to the ESP32 over SPI |
+| Tanmatsu | CATT pin 7 and 8 = D6 and D2 = GPIO 4 and 5; ground: pin 11 or 12 | sends |
+| MCH2022 | PMOD (J4), any of pin 1 to 8: the upper four rows; ground: pin 9 or 10, the fifth row. The lowest is 3.3 V | the FPGA listens on all eight and hands it to the ESP32 over SPI |
 | SHA2017 | expansion port X3 pin 3 = EXTIO-0 = GPIO 33; ground pin 1 or 11 | the ESP32. Not pin 10 (GPIO 12: it decides at the start how the flash is fed) |
 | Starfish | debug header J3 pin 1 = UART_RX = PB17, ground pin 6 (1.27 mm) | the CH643; its firmware has no UART now. Or no wire: it has an infrared receiver |
 
 - 1 kilohm in the line to each badge: one that is off would else be fed through its pin.
-- Never connect the 3.3 V pins of two badges. CATT and PMOD have them in other places, so a
-  straight 12-pin plug between the two is wrong.
+- Never connect the 3.3 V pins of two badges: no straight plug from CATT to the PMOD.
 - The starfish: look at its supply first. It may be above 3.3 V on USB, and then
   its pull-up and what it reads as "high" need a look.
-- Not CATT D1 (GPIO 34, read by the chip at its start). D2, D3, D6 and D7 are the chip's JTAG pins.
+- Not CATT D1 (GPIO 34, read by the chip at its start). D2, D3, D6 and D7 can be the chip's
+  JTAG pins, but the Tanmatsu's JTAG goes over USB.
 - **The starfish is the ear, and talks back** (the human: "the IR can also be used to influence
   the demo (so 2 way coms from starfish?)"). It is the only one of the four that receives
   infrared, and the visitors of Hacker Hotel 2027 wear one. Their badges send a packet, the

@@ -734,8 +734,14 @@ static void play_step(void) {
 // --- Effects
 static unsigned asks[SOUNDS], done[SOUNDS];
 static float    since[SOUNDS], flash[SOUNDS];
+static unsigned so_often[SOUNDS];  // since the start, for conduct.c
 void sound_event(int s) {
-    if (s >= 0 && s < SOUNDS) __atomic_fetch_add(&asks[s], 1, __ATOMIC_RELAXED);
+    if (s < 0 || s >= SOUNDS) return;
+    __atomic_fetch_add(&asks[s], 1, __ATOMIC_RELAXED);
+    __atomic_fetch_add(&so_often[s], 1, __ATOMIC_RELAXED);
+}
+unsigned sound_asked(int s) {
+    return __atomic_load_n(&so_often[s], __ATOMIC_RELAXED);
 }
 // For wake.c: how loud the music is, and which side is which
 static atomic_int  night;

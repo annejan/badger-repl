@@ -15,7 +15,8 @@ module top (
     output wire       lcd_cs_n,
     output wire       lcd_rst_n,
     input  wire       lcd_mode,
-    input  wire       lcd_fmark
+    input  wire       lcd_fmark,
+    input  wire [7:0] pmod
 );
     // ---- 12 MHz times 80 / 32 is 30 MHz
     wire clk, locked;
@@ -55,11 +56,13 @@ module top (
     wire [13:0] table_addr;
     wire [31:0] column;
     wire [287:0] regs;
+    wire [135:0] heard;
     wire [15:0] pixel;
     spi spi_i (
-        .clk(clk), .spi_clk(spi_clk), .spi_cs_n(spi_cs_n), .spi_mosi(spi_mosi), .spi_miso(miso),
+        .clk(clk), .spi_clk(spi_clk), .spi_cs_n(spi_cs_n), .spi_mosi(spi_mosi), .spi_miso(miso), .answer(heard),
         .first(first), .strobe(spi_strobe), .data(data), .last(last)
     );
+    ear ear_i (.clk(clk), .rst(rst), .pins(pmod), .take(first), .answer(heard));
     store store_i (
         .clk(clk), .rst(rst),
         .spi_first(first), .spi_strobe(spi_strobe), .spi_data(data), .spi_last(last),
