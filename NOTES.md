@@ -111,7 +111,9 @@ take them from the badges' own board files, then measure.
 ## Open questions for the human
 
 1. Do all four still start? What firmware is on the MCH2022 and the SHA2017,
-   and may it be replaced? Is the starfish here, or on its way?
+   and may it be replaced? (The starfish is
+   here, more than one: "I have my starfishes".) Do the starfishes run
+   firmware already, and whose?
 2. At Hacker Hotel: a table where people walk by, a show on a stage, or both?
    And does everybody's own starfish take part?
 3. Must it also be good with the Tanmatsu alone? (Proposed: yes. The other
