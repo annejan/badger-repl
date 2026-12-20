@@ -217,7 +217,10 @@ void grains_clear(void) {
     gravity = 1, lean = 0;
 }
 void grains_lean(int l) {
-    lean = l < -8 ? -8 : l > 8 ? 8 : l;
+    l = l < -8 ? -8 : l > 8 ? 8 : l;
+    if (l == lean) return;
+    lean = l;
+    for (int y = 0; y < WORLD_H; y++) widen(&awake[y], 0, WORLD_W - 1);
 }
 void grains_gravity(int g) {
     gravity = g > 0 ? 1 : g < 0 ? -1 : 0;
@@ -326,7 +329,8 @@ static void fall(int from, int end) {
                 at             = TRY(x + side) ? x + side : TRY(x - side) ? x - side : -1;
                 if (at < 0 && k == G_WATER) {  // along the row, up to ten pixels at a time
                     int way = side, go = x;
-                    for (int turn = 0; turn < 2 && go == x; turn++, way = -way)
+                    const int turns = lean != 0 && side * lean > 0 ? 1 : 2;  // not back up the slope
+                    for (int turn = 0; turn < turns && go == x; turn++, way = -way)
                         for (int d = 1; d <= 10 && x + way * d >= 0 && x + way * d < WORLD_W && KIND(row[x + way * d]) == G_AIR; d++) go = x + way * d;
                     if (go != x) {
                         row[go] = row[x], row[x] = hollow(x, y);
@@ -362,19 +366,19 @@ static void fall(int from, int end) {
     }
 }
 // Tilted: what lies loose goes to the low side too, along its row or one up. Against
-// the falling that makes a slope, water a flat one and sand a steep one. Every row
-// in turn, a quarter of them each step
+// the falling that makes a slope, water a flat one and sand a steep one. Half of
+// the rows each step
 static void slide(int from, int end) {
     const int way = lean < 0 ? -1 : 1, much = lean * way;
     if (much < 2) return;
-    for (int y = from + 1 + (int)(steps & 3); y < end - 1; y += 4) {
+    for (int y = from + 1 + (int)(steps & 1); y < end - 1; y += 2) {
         uint8_t *row = world[y], *up = world[y - gravity];
         int      lo = WORLD_W, hi = -1;
         for (int x = way > 0 ? WORLD_W - 2 : 1; x >= 0 && x < WORLD_W; x -= way) {
             const int k = KIND(row[x]);
             if (!(BIT(k) & (BIT(G_SAND) | BIT(G_WATER) | BIT(G_LETTER)))) continue;
             // sand only starts to run when it is steep
-            if ((int)(rnd() >> 9 & 15) >= (k == G_WATER ? much * 2 : much * 2 - 6)) continue;
+            if ((int)(rnd() >> 9 & 15) >= (k == G_WATER ? much * 2 : much * 2 - 4)) continue;
             uint8_t*       to   = KIND(row[x + way]) == G_AIR ? row : KIND(up[x + way]) == G_AIR && KIND(up[x]) == G_AIR ? up : NULL;
             if (to == NULL) continue;
             const int v = to == row ? y : y - gravity;
