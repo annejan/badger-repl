@@ -38,6 +38,10 @@ the human.
   in the grass at the top; he notices it. Just one, and nobody explains it.
   Not his drawing, not his tune. badge.rs has one too.
 
+- On the first video of the film (the old digging, no 3D yet): "cool ... needs
+  more fun .. also when done with Tanmatsu stuff you van do some MCH (FPGA
+  enhanced) and SHA code :-)"
+
 ## When and where
 
 **Hacker Hotel 2027: 19 to 21 February 2027**, Hotel Zuiderduin, Egmond aan Zee
