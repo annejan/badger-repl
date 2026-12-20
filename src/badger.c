@@ -12,11 +12,12 @@
 #include <string.h>
 
 #include "badger_art.h"
+#include "cave.h"
 #include "demo.h"
 #include "sound.h"
 #include "term.h"
 
-enum { IDLE, WALK, CROUCH, AIR, SWIM, PLUNGE, DOWN, SIDE, UP, SHAKE, WAKE };  // what he does
+enum { IDLE, WALK, CROUCH, AIR, SWIM, PLUNGE, DOWN, SIDE, UP, ROUND, SHAKE, WAKE };  // what he does; ROUND: looks round at you, still head down
 enum { STILL, SNIFF, LOOK, SCRATCH, HAPPY, TIRED, SIT, SLEEP };              // while idle
 enum { NOTHING, GO, DIG_DOWN, DIG_SIDE };                                    // what he was told
 
@@ -38,6 +39,10 @@ static int      steps_made, deep, stuck, fails, best, wet, looked;
 static int      rough_l, rough_r;      // the tunnel's edges wander
 static int      low;                   // he ducks: his head is so many pixels lower
 static int      worn;                  // pixels he dug since he had a rest
+static int      beat, beat_is, arm_side;  // a stroke of his arms: how far, in sixteenths of a frame; which kind; 1: the right one
+static int      beats_left;            // so many, then he does something else
+static int      dug;                   // pixels since he was told: after many he gets slow
+static int      crumbs;                // earth on his head
 static int      den;                   // he made himself room to sit, or tried it, and then went to look elsewhere
 static bool     shelf;                 // he dug a way out of the water
 static int      sat, shown;            // frames that he sits, that the television is there
@@ -107,7 +112,8 @@ static void bits_step(void) {
 static int at(int dx, int up) {
     const int y = Y - s * up;
     if (g != 0 && (s > 0 ? y < 0 : y >= WORLD_H)) return G_AIR;  // he may come in from there
-    return grains_at(X + dx, y);
+    const int kind = grains_at(X + dx, y);
+    return kind == G_CRYSTAL || (kind == G_BONE && y >= CAVE_TOP) ? G_STONE : kind;  // what he must not break
 }
 static bool hard(int kind) {  // neither air, water nor sand
     return !is_free(kind) && kind != G_SAND;
@@ -181,7 +187,7 @@ static void wander(int* edge, int least, int most) {
 // While he digs he throws it away
 static int sand_on_him;
 static void push_sand(void) {
-    const bool dig = act == DOWN || act == SIDE || act == UP;
+    const bool dig = act == DOWN || act == SIDE || act == UP || act == ROUND;
     const int  w = act == DOWN ? 9 : 10, top = act == DOWN ? 18 : 12;
     int        n = 0;
     for (int up = 1; up <= top; up++)
@@ -329,7 +335,10 @@ static bool find_way(void) {
 
 // ---- orders
 
+#define PLUNGE_END 52
+enum { STROKE, AGAIN, TOSS };  // the arm; back for a second one; shakes the earth off his head
 static void start(int what) {
+    if ((what == DOWN || what == UP) && act != DOWN && act != UP) beat = 0, beat_is = STROKE, beats_left = 5;
     act = what, t = 0;
 }
 static void set_mood(int m, int frames) {
@@ -337,20 +346,29 @@ static void set_mood(int m, int frames) {
 }
 static void done(int m) {  // after digging: out of the hole he made, shakes it off
     want = NOTHING, digging = false, sink = 0, path_n = 0;
+    set_mood(m, m == HAPPY ? 260 : 110);
+    if (act == DOWN) {
+        start(ROUND);
+        return;
+    }
     carve_room();
     start(SHAKE);
-    set_mood(m, m == HAPPY ? 260 : 110);
 }
 static void order(int what, int dir, int px) {
     if (!here) return;
     want = px == 0 ? NOTHING : what, want_dir = dir, want_px = px;
+    if (act != DOWN && act != AIR) dug = 0;
     digging = sunk = seek = false, den = 0, sink = 0, bored = 0, looked = -1, path_n = 0, stuck = fails = 0, best = s > 0 ? 0 : WORLD_H;
     const bool dig = act == DOWN || act == SIDE || act == UP;
-    if (dig && (want == NOTHING || want == GO)) {
+    if (act == DOWN && want == NOTHING) {
+        start(ROUND);
+        set_mood(LOOK, 60);
+    } else if (act == ROUND && want == NOTHING) {  // he does it already
+    } else if ((dig || act == ROUND) && (want == NOTHING || want == GO)) {
         carve_room();
         start(SHAKE);
         set_mood(LOOK, 60);
-    } else if (dig) {
+    } else if (dig || act == ROUND) {
         start(want == DIG_DOWN ? DOWN : SIDE);
         digging = true;
     } else if (act == PLUNGE || act == WALK) start(IDLE);
@@ -372,7 +390,8 @@ void badger_stop(void) {
 }
 void badger_jump(void) {
     if (!here) return;
-    if (want != GO || act == DOWN || act == SIDE || act == UP) badger_stop();
+    if (want != GO || act == DOWN || act == SIDE || act == UP || act == ROUND) badger_stop();
+    if (act == ROUND) carve_room(), start(IDLE);
     bored = 0, looked = -1;
     if (act == IDLE || act == WALK || act == SWIM || act == SHAKE || act == WAKE) start(CROUCH);
 }
@@ -382,7 +401,7 @@ void badger_drop(int x) {
     s = grains_gravity_now() < 0 ? -1 : 1;
     Y = s > 0 ? 6 : WORLD_H - 7;
     fx = fy = vx = vy = lag = wet = deep = squash_v = 0;
-    low = worn = sat = shown = 0;
+    low = worn = sat = shown = dug = crumbs = 0, arm_side = 1;
     squash = 256, face = X > WORLD_W / 2 + 60 ? -1 : 1, turned = face * 256, rolled = s * 256;
     order(NOTHING, 0, 0);
     start(AIR);
@@ -400,6 +419,9 @@ bool badger_where(int* x, int* y) {
 }
 bool badger_resting(void) {
     return here && g != 0 && act == IDLE && want == NOTHING;
+}
+bool badger_cosy(void) {
+    return badger_resting() && mood == SIT && shown > 90;
 }
 void badger_hat(bool on) {
     if (on && !hat_on) hat_up = 10;
@@ -473,6 +495,7 @@ static void walk_step(void) {
     }
 }
 
+static bool bottom(void);
 static void land(void) {
     const int hit = vy;
     fy = vy = vx = 0, deep = 0;
@@ -481,7 +504,12 @@ static void land(void) {
         dust(hit > 700 ? 16 : 7);
         sound_event(SOUND_LAND);
     }
-    start(want == GO && hit < 800 ? WALK : IDLE);
+    if (want == DIG_DOWN && bottom()) {  // there it is: the first badge
+        face = 1;
+        done(HAPPY);
+        return;
+    }
+    start(want == GO && hit < 800 ? WALK : want == DIG_DOWN && digging ? DOWN : IDLE);
     t = want == GO ? 8 : 0;
 }
 static void sideways(int climb) {  // vx, in the air and in water
@@ -588,21 +616,68 @@ static void swim_step(void) {
 
 static const int16_t stroke[9] = {0, 0, 120, 330, 390, 330, 220, 100, 46};  // 6 pixels
 
+// Down and up it is one stroke of 18 frames for 14 pixels, 256 to a pixel. The
+// picture goes by the same clock: while the body goes down, the paw stays where it
+// holds on in the earth
+static const int16_t pulls[18] = {128, 128, 60, 90, 106, 384, 384, 512, 512, 384, 384, 256, 200, 56, 0, 0, 0, 0};
+
+static bool weary(void) {  // 240 pixels with good courage, 160 without
+    return dug % 400 >= 240;
+}
+static int beat_step(bool* bite) {  // what he moves in this frame; bite: the claws go in
+    static const int16_t frames[3] = {18, 12, 32};
+    const int was = beat >> 4, speed = !weary() ? 16 : was < 3 && beat_is == STROKE ? 8 : 12;  // tired: the next one costs him most
+    const int move  = beat_is == STROKE ? pulls[was] * speed / 16 : 0;
+    beat += speed;
+    *bite = beat_is == STROKE && was < 3 && beat >> 4 >= 3;
+    if (beat_is == TOSS && beat >> 4 >= 22) crumbs = 0;
+    if (beat >> 4 < frames[beat_is]) return move;
+    beat = 0;
+    if (beat_is != STROKE) {
+        beat_is = STROKE;
+        return move;
+    }
+    if (crumbs < 8) crumbs++;
+    if (--beats_left > 0) arm_side = -arm_side;
+    else if (crumbs >= 7) beats_left = 5 + rnd(4), beat_is = TOSS, arm_side = -arm_side;
+    else beats_left = 4 + rnd(5), beat_is = AGAIN;
+    return move;
+}
+
 static bool bottom(void) {
-    return s > 0 ? Y >= WORLD_H - 2 : Y <= 1;
+    return s > 0 ? Y >= WORLD_H - 2 || cave_ledge(X, Y) : Y <= 1;
 }
 static bool stroke_sound(void) {
     if (t % 9 != 2) return false;
     sound_event(SOUND_DIG);
     return true;
 }
-static void down_step(void) {
-    const int p = t % 9, side = t / 9 & 1 ? 1 : -1;
-    if (stroke_sound() && stuck == 0) {
-        const bool out = deep < 40;  // over the edge
-        throw_clods(out ? 11 : 2, side * 5, 16, side * 120, 100, 600, out || rnd(3) == 0);
-        throw_clods(3, side * 9, 4, side * 60, 200, 350, false);
+// Water that came with him out of a lake: the earth drinks it, and he throws some
+// of it out. Else he digs on in a blue tube and nobody sees what he does
+static void drain(void) {
+    if (hards(-21, -19, 0, 8) + hards(19, 21, 0, 8) < 36) return;  // still in the lake
+    for (int i = 0; i < 40; i++) {
+        const int dx = rnd(37) - 18, up = rnd(52) - 6;
+        if (at(dx, up) != G_WATER) continue;
+        put(G_AIR, dx, up);
+        if (i % 8 == 0) fly(DROP, X + dx, Y - s * up, rnd(240) - 120, -s * (200 + rnd(300)), 60);
     }
+}
+static void down_step(void) {
+    const int p = t % 9, side = arm_side * (turned < 0 ? -1 : 1);  // on the screen
+    bool      bite = false;
+    const int move = stuck > 0 ? 0 : beat_step(&bite), k = beat >> 4;
+    const bool out = deep < 44;  // over the edge
+    if (wet > 0 || at(-5, -2) == G_WATER || at(5, -2) == G_WATER) drain();
+    if (bite) sound_event(SOUND_DIG);
+    if (stuck > 0) stroke_sound();
+    else if (beat_is == STROKE && weary() && k == 2 && rnd(2)) fly(DROP, X + side * 10, Y - s * 4, side * (150 + rnd(120)), -s * 220, 40);  // sweat
+    else if (beat_is == STROKE && k >= 5 && k < 11) {  // past his side, off the paw
+        throw_clods(out ? 3 : 1, side * (10 + k / 2), k - 4, side * 40, 90, out ? 520 : 380, out || (k & 1));
+        throw_clods(1, side * (9 + k / 2), k + 2, -side * 30, 110, 480, false);
+        if (k & 1) throw_clods(1, side * 12, k, -side * 60, 120, 420, false);
+    } else if (beat_is == STROKE && k >= 12 && k < 15) throw_clods(out ? 2 : 1, -side * 9, 24, side * 30, 70, 420, out);  // and his foot sends it on
+    else if (beat_is == TOSS && k >= 6 && k < 22) throw_clods(2, (k / 3 & 1 ? 5 : -5), 5, (k / 3 & 1 ? 260 : -260), 120, 160, false);
     if (stuck > 0 && sink > 0) {  // not deep enough for a tunnel: on foot
         stuck = sink = 0;
         carve_room();
@@ -612,7 +687,7 @@ static void down_step(void) {
     if (stuck > 0) {
         stuck++;
         look_around(stuck - 2);
-        if (p == 4) sparks(side * 7, -1);
+        if (p == 4) sparks(t / 9 & 1 ? 7 : -7, -1);
         if (stuck < 46) return;
         stuck = 0;
         const bool deeper = s > 0 ? Y > best + 4 : Y < best - 4;
@@ -627,7 +702,7 @@ static void down_step(void) {
         }
         return;
     }
-    fy += stroke[p];
+    fy += move;
     while (fy >= 256) {
         fy -= 256;
         if (bottom()) {
@@ -642,7 +717,7 @@ static void down_step(void) {
         static const int8_t wide[6] = {14, 14, 13, 11, 8, 5};
         for (int i = 0; i < 6; i++)
             for (int dx = -wide[i] - rough_l; dx <= wide[i] + rough_r; dx++) carve(dx, -i, dx == -wide[i] - rough_l || dx == wide[i] + rough_r);
-        Y += s, deep++, worn++;
+        Y += s, deep++, worn++, dug++;
         if (sink > 0) {
             if (--sink == 0) {
                 carve_room();
@@ -720,13 +795,16 @@ static void way_step(void) {
     if (act != pose) start(pose);
     if (path_t == 0) path_x += dx * 8, path_y -= s * up * 8;
     if (dx != 0) face = dx;
-    if (stroke_sound()) throw_clods(3, -dx * 9, up > 0 ? 2 : 8, -dx * 300, 150, up > 0 ? 0 : 200, true);
+    bool bite = false;
+    const int move = dx != 0 ? stroke[p] : beat_step(&bite);
+    if (dx != 0 ? stroke_sound() : bite) throw_clods(dx != 0 ? 3 : 5, -dx * 9, up > 0 ? 2 : 8, -dx * 300, 150, up > 0 ? 0 : 200, true);
+    if (bite) sound_event(SOUND_DIG);
     if (++path_t > 80 || hards(-20, 20, -2, 22) < 8) {  // it goes wrong: from here, again
         path_n = 0;
         fall(0);
         return;
     }
-    fx += stroke[p];
+    fx += move;
     while (fx >= 256) {
         fx -= 256;
         if (dx != 0) {
@@ -783,7 +861,7 @@ static void idle_step(void) {
         if (room < 2) shown = 0;
         else if (shown > 0 || sat > 40) shown++;
         if (shown == 8) squash = 236, dust(5);
-        if (sat > 35 * FPS) set_mood(SLEEP, 0);
+        if (sat > 90 * FPS) set_mood(SLEEP, 0);
         return;
     }
     if (mood == TIRED && mood_t % 60 == 20) fly(DROP, X + face * 4, Y - s * 22, face * (150 + rnd(120)), -s * 260, 60);
@@ -908,7 +986,16 @@ void badger_step(void) {
             break;
         case PLUNGE:
             if (want != DIG_DOWN && sink == 0) start(IDLE);
-            else if (t >= 26) start(DOWN), digging = want == DIG_DOWN, deep = 0, rough_l = rough_r = 0;
+            else if (t == 17) {  // into his paws
+                for (int i = 0; i < 3; i++) fly(DROP, X + rnd(3) - 1, Y - s * 18, rnd(80) - 40, s * 60, 12);
+            } else if (t >= PLUNGE_END) {
+                start(DOWN), digging = want == DIG_DOWN, deep = 0, rough_l = rough_r = 0;
+                squash = 216, squash_v = 0;
+                dust(10);
+            }
+            break;
+        case ROUND:
+            if (t > 66 || (mood == HAPPY && t > 84)) carve_room(), start(SHAKE), squash = 210, squash_v = 0, crumbs = 0, dust(8);
             break;
         case SHAKE:
             if (t < 26 && t % 3 == 0) throw_clods(2, rnd(21) - 10, 15, 0, 420, 150, rnd(3) == 0);
@@ -925,14 +1012,15 @@ void badger_step(void) {
 // ---- his picture: put together on a small sheet, then on the screen
 
 #define SHEET_W 72
-#define SHEET_H 58
+#define SHEET_H 62
 #define MID     34  // his middle and his feet there
 #define FEET    44
+static bool upside;  // place() turns the parts over: what is drawn for going down also goes up
 static char sheet[SHEET_H][SHEET_W];
 
 static struct {
     int x, up, wide, high, tilt;  // 256: as drawn; tilt: down to the front
-    bool ripple, over, planted;   // over: head where his feet are; planted: the feet stay down when he tilts
+    bool ripple, planted;         // planted: the feet stay down when he tilts
     int  seat_x, seat_y;          // on the sheet: where she can sit
 } how;
 
@@ -941,16 +1029,17 @@ static bool empty(const Part* part, int w, int c, int r) {
 }
 // A part with a line around it. far: it is on his other side
 static void place(const Part* part, int x, int y, bool mirror, bool far) {
-    const int w = (int)strlen(part->row[0]);
+    const int w = (int)strlen(part->row[0]), over = upside ? part->n - 1 : 0;
     for (int r = -1; r <= part->n; r++) {
-        if (y + r < 0 || y + r >= SHEET_H) continue;
+        const int top = y + (upside ? over - r : r);
+        if (top < 0 || top >= SHEET_H) continue;
         for (int i = -1; i <= w; i++) {
             const int  c = mirror ? w - 1 - i : i;
             const bool inside = r >= 0 && r < part->n && c >= 0 && c < w;
             const char k = inside ? part->row[r][c] : '.';
             if (k == ',' || x + i < 0 || x + i >= SHEET_W) continue;
-            if (k != '.') sheet[y + r][x + i] = far && k == 'f' ? 's' : k;
-            else if (!empty(part, w, c - 1, r) || !empty(part, w, c + 1, r) || !empty(part, w, c, r - 1) || !empty(part, w, c, r + 1)) sheet[y + r][x + i] = 'o';
+            if (k != '.') sheet[top][x + i] = far && k == 'f' ? 's' : k;
+            else if (!empty(part, w, c - 1, r) || !empty(part, w, c + 1, r) || !empty(part, w, c, r - 1) || !empty(part, w, c, r + 1)) sheet[top][x + i] = 'o';
         }
     }
 }
@@ -967,7 +1056,7 @@ static void place_head(const Part* part, int x, int y) {
     place(&hat, how.seat_x - 7, how.seat_y + down - hat.n + 1 - hat_up, false, false);
     for (int r = 0; r < 6; r++)
         for (int c = x - 1; c < x + 20; c++)
-            if ((c <= near || c >= other) && ears[r][c] != '.') sheet[y - 1 + r][c] = ears[r][c];
+            if ((c <= near || c >= other) && (ears[r][c] != '.' || (!side && size(c - how.seat_x) > 7))) sheet[y - 1 + r][c] = ears[r][c];
     if (hat_on) how.seat_y += down - hat.n - 1;
     else how.seat_x -= side * 2;
 }
@@ -1039,27 +1128,181 @@ static const Part* digging_arm(int frame) {
     static const int8_t order_of[18] = {0, 0, 0, 1, 1, 2, 2, 2, 2, 2, 2, 1, 1, 1, 0, 0, 0, 0};
     return arm[order_of[frame % 18]];
 }
-// Nose down, as he digs a shaft: the walking animal, turned a quarter
-static void nose_down(int frame, bool kick, const Part* tail_part, int nod) {
-    static char      flat[SHEET_H][SHEET_W];
-    static const int legs[2][4] = {{1, -1, 5, -1}, {5, -1, 1, -1}};
-    place(digging_arm(frame + 9), MID + 9 + nod, FEET - 9, false, true);
-    from_side(legs[kick], 0, &head, nod, 3 - low, tail_part, 1);
-    place(digging_arm(frame), MID + 7 + nod, FEET - 7, false, false);
-    memcpy(flat, sheet, sizeof(flat));
-    memset(sheet, '.', sizeof(sheet));
-    for (int r = 0; r < SHEET_H; r++)
-        for (int c = 0; c < SHEET_W; c++) {
-            const int x = MID + FEET - 11 - r, y = FEET - 15 + c - MID;
-            if (flat[r][c] != '.' && x >= 0 && x < SHEET_W && y >= 0 && y < SHEET_H) sheet[y][x] = flat[r][c];
-        }
-    how.seat_x = MID + 2, how.seat_y = FEET - 14;  // in his neck
+
+// ---- The shaft. A stroke has eight pictures, for the right arm; mirrored for the left
+
+// A part so far to the right of his spine, or the same on his left
+static void place_at(const Part* part, int dx, int up, bool left) {
+    const int w = (int)strlen(part->row[0]), x = left ? MID - dx - w + 1 : MID + dx;
+    place(part, x, upside ? FEET - 28 + up - part->n + 1 : FEET - up, left, false);
+}
+static void place_arm(int picture, int up, bool left) {  // up: of his shoulder
+    const Part* a = dig_arm[picture];
+    place_at(a, 8 - a->seat_x, up + a->seat_y, left);
+}
+enum { UPRIGHT, CURLS, TILTS, WHIPS };  // CURLS: the root is on its way there, the tip is still behind
+typedef struct {
+    const Part* back;
+    int8_t      top, rump;      // where it begins; how far his rump is to the side of that arm
+    const Part* head;
+    int8_t      hx, hy;         // to the arm that works; down
+    const Part* ear;
+    int8_t      tail, tail_to;  // 1: to that arm
+    const Part *hind, *other;   // on the side of that arm, and the other one
+    int8_t      near, far;      // his shoulders, forward
+} Beat;
+static const Beat beats[8] = {
+    {&back_long, 28, -3, &crown, 1, 1, &ear_back, TILTS, -1, &hind_brace, &hind_tuck, 3, -2},
+    {&back_short, 24, 0, &crown_low, 1, 1, &ear_flop, CURLS, 1, &hind_brace, &hind_brace, 2, 0},
+    {&back_short, 25, 0, &crown_low, 1, 0, &ear_flop, UPRIGHT, 1, &hind_brace, &hind_brace, 1, 0},
+    {&back, 27, 0, &crown_turn, 0, 0, &ear_out, TILTS, 1, &hind_brace, &hind_half, 0, 0},
+    {&back, 27, 0, &crown_turn, 0, -1, &ear_out, WHIPS, 1, &hind_tuck, &hind_kick, -1, 1},
+    {&back, 27, 0, &crown, 0, -1, &ear_back, WHIPS, 1, &hind_tuck, &hind_half, -2, 1},
+    {&back, 28, 0, &crown, 0, 0, &ear_back, TILTS, 1, &hind_brace, &hind_tuck, -3, 2},
+    {&back_long, 28, -3, &crown, -1, 0, &ear_back, TILTS, 1, &hind_brace, &hind_brace, -2, 3},
+};
+static void earth_on_head(int hx, int hy, int n) {
+    static const int8_t place_of[8][2] = {{-2, 2}, {3, 1}, {0, 4}, {-5, 3}, {4, 4}, {1, 1}, {-3, 5}, {6, 3}};
+    for (int i = 0; i < n; i++) {
+        const int x = MID + hx + place_of[i][0], y = FEET - 8 + hy + place_of[i][1] - (hat_on ? 1 : 0);
+        sheet[y][x] = 'e', sheet[y][x + 1] = i & 1 ? 'E' : 'e';
+        if (i % 3 == 0) sheet[y - 1][x] = 'E';
+    }
+}
+static void shaft(const Beat* b, int arm_near, int arm_far, bool left) {
+    const bool deep_in = weary();
+    const int  near = deep_in && b->near > 0 ? b->near + 1 : b->near, far = deep_in && b->far > 0 ? b->far + 1 : b->far;
+    const int  hx = left ? -b->hx : b->hx, hy = b->hy + (deep_in ? 1 : 0);
+    const Part* ear = deep_in && b->ear == &ear_out ? &ear_flop : b->ear;
+    place_arm(arm_far, 13 - far, !left);
+    place_arm(arm_near, 13 - near, left);
+    place_at(b->back, -((int)strlen(b->back->row[0]) / 2), b->top, left);
+    place_at(&shoulder, 3, 18 - far, !left);
+    place_at(&shoulder, 3, 18 - near, left);
+    place_at(b->hind, 3 + b->rump, b->top - 8 + b->hind->n, left);
+    place_at(b->other, 3 - b->rump, b->top - 8 + b->other->n, !left);
+    static const struct {
+        const Part* part;
+        int         root;
+    } tails[4] = {{&tail_top, 5}, {&tail_curl, 6}, {&tail_lean, 5}, {&tail_whip, 6}};
+    const Part* behind = tails[b->tail].part;  // on his rump, over it: we look at his back
+    const bool  away   = left != (b->tail_to < 0);
+    place_at(behind, (away == left ? b->rump : -b->rump) - tails[b->tail].root, b->top - 7 + behind->n, away);
+    if (b->head == NULL) return;
+    const int high = 8 - hy, ear_up = high + ear->n - 4;
+    place_at(b->head, -8 + b->hx, high, left);
+    if (hat_on || hat_up < 10) place(&hat_above, MID - 7 + hx, FEET - 9 + hy - hat_up, false, false);
+    place_at(ear, 4 + b->hx, ear_up, left);
+    place_at(ear, 4 - b->hx, ear_up, !left);
+    how.seat_x = MID, how.seat_y = FEET - 14;  // in his neck
+}
+static int stroke_picture(int k) {
+    static const int8_t of[18] = {0, 0, 1, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 7};
+    return of[k];
+}
+static void digging_down(void) {
+    static const int8_t back_again[8] = {8, 8, 9, 9, 10, 10, 11, 11};  // the other arm, meanwhile
+    const bool left = arm_side < 0;
+    const int  k = beat >> 4;
+    if (stuck > 0) {  // on stone: quick and short
+        const bool other = t / 9 & 1;
+        shaft(&beats[t % 9 < 4 ? 1 : 2], t % 9 < 4 ? 1 : 2, 11, other);
+        how.x = t % 9 == 4 ? 1 : 0;
+    } else if (beat_is == STROKE) {
+        const int p = stroke_picture(k);
+        shaft(&beats[p], p, back_again[p], left);
+        earth_on_head(left ? -beats[p].hx : beats[p].hx, beats[p].hy, crumbs);
+    } else if (beat_is == AGAIN) {  // the same arm once more, round and quick
+        static const int8_t round[6] = {7, 8, 9, 10, 11, 11};
+        Beat b = beats[k < 4 ? 6 : k < 8 ? 5 : 7];
+        b.near = (int8_t)(k < 4 ? -2 : k < 8 ? 0 : 2), b.hx = (int8_t)(k < 8 ? 0 : 1), b.far = 0;
+        shaft(&b, round[k / 2], 8, left);
+        earth_on_head(left ? -b.hx : b.hx, b.hy, crumbs);
+    } else {  // stops, draws in his head, and there goes the earth
+        static const Part* const ears_of[2] = {&ear_flop, &ear_back};
+        Beat       b  = beats[1];
+        const bool to = k >= 6 && k < 26 && (k / 3 & 1);
+        b.near = b.far = (int8_t)(k < 6 || k >= 28 ? 1 : -1);
+        if (k >= 6 && k < 26) b.head = &crown_turn, b.hx = 1, b.ear = ears_of[k / 2 & 1], b.hy = -1, b.tail = k / 3 & 1 ? TILTS : UPRIGHT;
+        shaft(&b, 1, 1, to);
+        if (k < 22) earth_on_head(to ? -b.hx : b.hx, b.hy, (crumbs * (22 - k) + 21) / 22);
+    }
+}
+// In the air he keeps his head down when there is more to dig: the paws are out already
+static void diving(void) {
+    Beat b = beats[0];
+    b.hind = b.other = t / 5 & 1 ? &hind_kick : &hind_tuck, b.hx = 0, b.near = b.far = 2;
+    b.back = &back, b.top = 27, b.tail = t / 4 & 1 ? TILTS : UPRIGHT;
+    shaft(&b, t / 5 & 1 ? 0 : 11, t / 5 & 1 ? 11 : 0, false);
+    earth_on_head(0, b.hy, crumbs);
+}
+// He stops, and looks back up at us, round his shoulder
+static void looking_round(void) {
+    Beat b = beats[t < 5 ? 1 : 3];
+    const int up = t < 10 ? 0 : t < 15 ? 1 : 2, wag = t > 34 ? t / 6 % 4 : 0;
+    b.near = b.far = (int8_t)(t < 5 ? 2 : 0), b.hind = b.other = &hind_brace;
+    b.tail = (int8_t)(wag == 1 || wag == 3 ? TILTS : UPRIGHT), b.tail_to = (int8_t)(wag == 1 ? 1 : -1);
+    if (t >= 10) b.head = NULL;
+    else if (t >= 5) b.head = &crown_turn, b.ear = &ear_out;
+    shaft(&b, t < 5 ? 1 : 8, t < 5 ? 1 : 11, false);
+    if (t < 10) return;
+    if (t < 15) place_head(&head_rest, MID - 6, FEET - 11 - up);
+    else place_head(&over_shoulder, MID - 3, FEET - 15 - (t < 18 ? 2 : 0) + (mood == HAPPY && t > 40 ? t / 6 & 1 : 0));
+    how.seat_x = MID, how.seat_y = FEET - 16;
+}
+// Up to us, on his hind legs: so he begins
+static void upright(const Part* face_part, int hy, int rub_at) {  // rub_at: which paw is over the other; less than 0: they hang
+    place_at(&tail_lean, 4, 17, false);
+    place_at(&stand_belly, -10, 17, false);
+    place_at(&stand_foot, 2, 3, false);
+    place_at(&stand_foot, 2, 3, true);
+    if (rub_at < 0) place_at(&stand_arm, 6, 17, false), place_at(&stand_arm, 6, 17, true);
+    else {
+        place_at(rub_at ? &rub : &rub_on, 0, 16 - rub_at * 2, !rub_at);
+        place_at(rub_at ? &rub_on : &rub, 0, 14 + rub_at * 2, rub_at);
+    }
+    place_head(face_part, MID - 8, FEET - 33 + hy);
+}
+static void beginning(void) {
+    static const int stand[4] = {1, 1, 1, 1};
+    if (t < 8) {  // there?
+        from_side(stand, 0, &head, 0, t < 3 ? 2 : 4, t & 4 ? &tail : &tail_up, 0);
+    } else if (t < 12) upright(&head_front, t < 10 ? 4 : 1, -1), how.wide = t < 10 ? 190 : 256, how.high = t < 10 ? 230 : 270;
+    else if (t < 34) {
+        const int k = (t - 16) / 3;
+        upright(&look_down, t < 16 || t > 18 ? 1 + (k & 1) : 3, t < 14 ? 0 : k & 1);
+    } else if (t < 39) {  // down on his heels, the head goes first
+        upright(&look_down, 4 + (t - 34), -1);
+        how.high = 250 - (t - 34) * 4, how.wide = 270;
+    } else {  // off, over, and in
+        static const int8_t high[13] = {3, 8, 12, 15, 16, 16, 15, 13, 11, 8, 5, 2, 0};
+        const int k = t - 39 > 12 ? 12 : t - 39;
+        Beat      b = beats[k < 4 ? 1 : k < 7 ? 3 : 0];
+        b.hx = 0, b.near = b.far = (int8_t)(k < 4 ? 0 : k < 7 ? 1 : 3), b.ear = k < 7 ? &ear_flop : &ear_back;
+        if (k >= 7) b.back = &back, b.top = 27;
+        b.tail = k < 7 ? UPRIGHT : TILTS, b.hind = b.other = k < 4 ? &hind_tuck : k < 9 ? &hind_kick : &hind_tuck;
+        shaft(&b, k < 4 ? 8 : k < 7 ? 10 : 0, k < 4 ? 8 : k < 7 ? 10 : 0, false);
+        how.up = high[k], how.high = k < 4 ? 200 + k * 14 : 264, how.wide = 256;
+    }
+}
+// Up: the same arms and legs the other way, and the back of his head
+static void climbing(void) {
+    const bool left = arm_side < 0;
+    const int  p = beat_is == STROKE ? stroke_picture(beat >> 4) : beat_is == AGAIN ? 7 : 1;
+    static const int8_t back_again[8] = {8, 8, 9, 9, 10, 10, 11, 11};
+    Beat b = beats[p];
+    b.head = NULL;
+    upside = true;
+    shaft(&b, p, back_again[p], left);
+    upside = false;
+    place_head(&nape, MID - 8 + (p < 3 ? (left ? -1 : 1) : 0), FEET - 32 + (p == 1 || p == 2 ? 2 : p == 0 || p == 7 ? 0 : 1));
+    how.up = -14;
 }
 
 static void pose(void) {
     static const int stand[4] = {1, 1, 1, 1};
     memset(sheet, '.', sizeof(sheet));
-    how.x = how.up = how.tilt = 0, how.ripple = how.over = how.planted = false;
+    how.x = how.up = how.tilt = 0, how.ripple = how.planted = false;
     how.high = squash, how.wide = 512 - squash;
     const int   breath = (int)(tick / 34 & 1);
     const bool  talks  = said_n > 0 && said_t > 4 && said_t * 2 / 3 < said_n + 8 && (said_t / 6 & 1);
@@ -1067,16 +1310,7 @@ static void pose(void) {
     const Part* front  = talks ? &head_front_happy : &head_front;
     if (act == IDLE || act == CROUCH || act == PLUNGE || act == SHAKE) {
         if (act == PLUNGE) {
-            if (t < 15) {  // the nose to the ground, and the tail goes
-                how.tilt = t < 6 ? t * 10 : 60, how.planted = true;
-                how.x    = t > 6 ? (t / 2 & 1) * 2 - 1 : 0;
-                from_side(stand, 0, &head, 0, 3, &tail_up, -2 - (t / 2 & 1));
-            } else {
-                const int k = t - 15;
-                how.up   = k < 6 ? k * 2 : (11 - k) * 2;
-                how.high = 180 + k * 7, how.wide = 256;
-                nose_down(0, k & 4, &tail_low, 0);
-            }
+            beginning();
             return;
         }
         if (act == SHAKE) {
@@ -1103,8 +1337,8 @@ static void pose(void) {
             else sitting(ON_GROUND, 0, tick / 9 & 1 ? &head_happy : &head, 0, 3 + (int)(tick / 9 & 1));
         } else if (mood == SNIFF) {
             const int k = 90 - mood_t;
-            const int n = k > 8 && k < 80 ? (k / 5 & 1) : 0;
-            from_side(stand, breath, &head_up, n, k < 4 || k > 86 ? 0 : -1, &tail, 0);
+            const bool in = k > 10 && k < 78 && k % 34 < 24 && (k % 8 < 4);  // three quick ones, and he thinks about it
+            from_side(stand, breath, in ? &head_sniff : &head_up, k % 34 >= 24 || k < 10 ? 0 : 1, k < 4 || k > 86 ? 1 : 0, &tail, 0);
         } else if (mood == LOOK) {
             from_side(stand, breath, front, 0, breath, &tail, 0);
         } else if (mood == HAPPY) {
@@ -1135,6 +1369,14 @@ static void pose(void) {
         from_side(l, 0, act == SWIM ? &head_up : eyes, 0, -1, &tail_low, 2);
         return;
     }
+    if (act == ROUND) {
+        looking_round();
+        return;
+    }
+    if (act == AIR && digging && want == DIG_DOWN && vy >= 0) {
+        diving();
+        return;
+    }
     if (act == AIR) {  // all legs out
         const int k = t / 5 & 1, l[4] = {k ? 3 : 2, k ? 5 : 0, k ? 2 : 3, k ? 0 : 5};
         if (vy > 500) how.high = 256 + (vy - 500) / 24;
@@ -1142,28 +1384,23 @@ static void pose(void) {
         from_side(l, 1, vy > 600 ? front : &head_up, 0, 0, vy > 300 ? &tail_up : &tail_low, vy > 300 ? -3 : 3);
         return;
     }
-    const int p = t % 9, side = t / 9 & 1;
     if (act == SIDE) {
-        const int l[4] = {p < 5 ? 1 : 2, -1, p < 5 ? 2 : 1, -1};
+        const int p = t % 9, l[4] = {p < 5 ? 1 : 2, -1, p < 5 ? 2 : 1, -1};
         how.tilt = 8, how.planted = true;
         how.x    = p > 2 && p < 7 ? face : 0;
-        place(digging_arm(t + 9), MID + 10, FEET - 8, false, true);
+        place(digging_arm(t + 9), MID + 6, FEET - 9, false, true);
         from_side(l, 0, &head, p > 2 && p < 6, 0, p & 2 ? &tail : &tail_up, p & 2 ? 1 : 0);
-        place(digging_arm(t), MID + 7, FEET - 7, false, false);
+        place(digging_arm(t), MID + 2, FEET - 8, false, false);
         return;
     }
-    // down, and up: nose first, the paws in turn
-    const int nod = p > 2 && p < 6;
-    how.over = act == UP;
-    how.x    = p > 1 && p < 7 ? (side ? -1 : 1) : 0;
-    nose_down(t, side, p & 4 ? &tail_brush : &tail_low, nod);
-    if (how.over) how.seat_x = MID + 2, how.seat_y = FEET + 6 + nod;  // his nose is on top
+    if (act == UP) climbing();
+    else digging_down();
 }
 
 #define RGB(c) (uint16_t)(((c) >> 8 & 0xF800) | ((c) >> 5 & 0x07E0) | ((c) >> 3 & 0x1F))
 static uint16_t colour_of(char c) {
     const unsigned n     = tick % 300 / 6;  // now and then a light goes over his glasses
-    const char     light = (char)(n < 4 ? '4' - (int)n : '1');
+    const char     light = act == ROUND ? (char)(t > 24 && t < 36 ? '3' - (t - 24) / 4 : '1') : (char)(n < 4 ? '4' - (int)n : '1');  // ping
     if (c >= '1' && c <= '3') c = c == light ? 'w' : 'l';
     switch (c) {
         case 'f': return RGB(0xD6CCC5);
@@ -1172,6 +1409,8 @@ static uint16_t colour_of(char c) {
         case 'w': return RGB(0xF9F6FA);
         case 'a': return RGB(0xA25B93);
         case 'p': return RGB(0xE8246E);
+        case 'e': return RGB(0x8B614A);
+        case 'E': return RGB(0xB4906B);
         case 'O': return RGB(0xE8663C);
         case 'Y': return RGB(0xFCC549);
         case 'h': return RGB(0xE6AA51);
@@ -1190,7 +1429,6 @@ static void aim(void) {  // how the sheet comes into the world
     pose();
     now.flip = turned * how.wide / 256, now.tall = rolled * how.high / 256;
     int foot = Y * 16 - s * lag - s * how.up * 16;
-    if (how.over) now.tall = -now.tall, foot -= s * 14 * 16;
     // while he rolls over, around his middle
     if (size(rolled) < 256) foot += (s * 256 - rolled) * 7 * 16 / 256 * -1;
     now.foot = foot >> 4;

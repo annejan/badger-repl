@@ -8,6 +8,7 @@
 
 #include "sound.h"
 
+#include <stdatomic.h>
 #include <math.h>
 #include <string.h>
 
@@ -407,7 +408,7 @@ static struct {
 static int           next_song = -1;  // -1: as it was
 static float         next_bpm  = TEMPO;
 static int           next_swing = SWING, next_filter = -1;
-static volatile bool asked;
+static atomic_bool   asked;
 static volatile bool hush;
 
 static bool          running;

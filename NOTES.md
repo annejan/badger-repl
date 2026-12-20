@@ -251,6 +251,18 @@ Now here too: `src/demo.c` (the film, the camera), `term.c` (the prompt),
 Test without hands: `desktop/badger --run
 lines.txt`, or a line with `!` before it on the badge's USB console.
 
+## State, 2026-12-20, in the night
+
+- He digs seen from behind, head down, 16 pictures a cycle (`badger_art.h`). The
+  "cellphone" was his nose in `head_up`: redrawn.
+- The journey ends in `src/cave.c`: a dry ledge beside the first badge, which
+  wakes up when she sits on his head. Its words ("10", a heart, "your turn") are
+  Claude's: ask the human.
+- The film waits for events (`until` in `src/demo.c`), no longer for luck.
+- Scouts' reports for later: `ref/scout/` (not in git): MCH2022 with its FPGA,
+  SHA2017, and 32 ideas for more fun. **Trap**: the MCH2022 and the Tanmatsu have
+  the same USB id 16d0:0f9a; unplug the Tanmatsu before using the MCH tools.
+
 ## Rules from the other projects
 
 - The human often looks from a phone (Claude remote): send pictures and mp4s as

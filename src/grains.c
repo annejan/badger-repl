@@ -10,6 +10,7 @@
 #include <stdbool.h>
 #include <string.h>
 
+#include "cave.h"
 #include "history.h"
 #include "hotel.h"
 #include "plat.h"
@@ -117,7 +118,8 @@ static void wind_make(void) {
 
 // ---- The colours ----
 
-static uint16_t look[1 + 2 * LAYERS][256];  // the sky, and the upper and lower half of each layer
+#define CAVE (1 + 2 * LAYERS)
+static uint16_t look[CAVE + 1][256];  // the sky, the upper and lower half of each layer, and the last cave
 static uint8_t  table[WORLD_H];             // which one a row uses; the sky's goes on between the grass
 
 static uint32_t mix(uint32_t a, uint32_t b, int part, int of) {
@@ -134,13 +136,21 @@ static uint16_t rgb(uint32_t c) {
 static uint32_t dirt(const layer_t* l, int s) {
     return s == 6 ? l->speck : s == 7 ? mix(0, l->dirt[0], 2, 3) : mix(l->dirt[0], l->dirt[1], s, 5);
 }
+static uint32_t ramp(uint32_t a, uint32_t b, uint32_t c, int part) {  // 0 to 64
+    part = part < 0 ? 0 : part > 64 ? 64 : part;
+    return part < 32 ? mix(a, b, part, 32) : mix(b, c, part - 32, 32);
+}
+static uint32_t crystal(int s, int more) {
+    return s < 8 ? ramp(0x08243C, 0x2C90C0, 0xC8FCFF, s * 9 + more) : ramp(0x220C38, 0xB03CA8, 0xFFD0F4, (s - 8) * 9 + more);
+}
 static void look_make(void) {
-    for (int t = 0; t <= 2 * LAYERS; t++) {
-        const int      n = t == 0 ? 0 : (t - 1) / 2, near = n + (t == 0 || t & 1 ? -1 : 1);
+    for (int t = 0; t <= CAVE; t++) {
+        const int      n = t == 0 ? 0 : t == CAVE ? LAYERS - 1 : (t - 1) / 2, near = n + (t == 0 || t & 1 ? -1 : 1);
         const layer_t *own = &layers[n], *other = &layers[near < 0 || near == LAYERS ? n : near];
         for (int s = 0; s < 16; s++) {
             uint16_t* c = &look[t][s << 4];
-            const uint32_t d = dirt((s >> 3) == (n & 1) ? own : other, s & 7);
+            // in the cave the upper half is how light a place is: earth that comes there later shows it too
+            const uint32_t d = t == CAVE && s >= 8 ? mix(own->dirt[0], own->dirt[1], s - 8, 8) : dirt((s >> 3) == (n & 1) ? own : other, s & 7);
             c[G_DIRT]   = rgb(d);
             c[G_AIR]    = t == 0 ? 0 : rgb(mix(0x040306, d, 4, 16));
             c[G_SAND]   = rgb(mix(mix(0xB07838, 0xF6D48C, s, 15), own->dirt[1], 1, 5));
@@ -148,18 +158,34 @@ static void look_make(void) {
             c[G_WOOD]   = rgb(s < 12 ? mix(0x3A2010, 0x9C6C3C, s, 11) : mix(0x2C5A1C, 0x86B43C, s - 12, 3));
             c[G_NEON]   = rgb(mix(0xC8C414, 0xFFFF60, s, 15));
             c[G_LETTER] = rgb(mix(0xD07000, 0xFFD060, s, 15));
+            c[G_CRYSTAL] = rgb(crystal(s, 0));
             c[G_BONE]   = rgb(s < 8 ? mix(own->bone[0], own->bone[1], s, 7) : mix(mix(0, own->stain[s >> 2 & 1], 2, 5), own->stain[s >> 2 & 1], s & 3, 3));
         }
     }
     for (int y = 0, l = 0; y < WORLD_H; y++) {
         while (y >= layers[l + 1].top) l++;
-        table[y] = y < GROUND + 9 ? 0 : (uint8_t)(1 + 2 * l + (y >= (layers[l].top + layers[l + 1].top) / 2));
+        table[y] = y >= CAVE_TOP ? CAVE : y < GROUND + 9 ? 0 : (uint8_t)(1 + 2 * l + (y >= (layers[l].top + layers[l + 1].top) / 2));
+    }
+}
+// The cave breathes: the badge, the crystals and the light on the air
+static void look_cave(void) {
+    static const int8_t wave[16] = {0, 3, 6, 7, 8, 7, 6, 3, 0, -3, -6, -7, -8, -7, -6, -3};
+#define WAVE(T) ((wave[(T) >> 4 & 15] * (16 - ((T) & 15)) + wave[(((T) >> 4) + 1) & 15] * ((T) & 15)) / 16)
+    const layer_t* own  = &layers[LAYERS - 1];
+    const int      t = (int)(steps & 0xFFFF), slow = WAVE(t), blue = WAVE(t * 5 / 4 + 90), pink = WAVE(t * 3 / 4 + 30);
+    for (int s = 0; s < 16; s++) {
+        uint16_t* c = &look[CAVE][s << 4];
+        c[G_CRYSTAL] = rgb(crystal(s, s < 8 ? blue * 5 / 8 : pink * 5 / 8));
+        if (s >= 8) c[G_AIR] = rgb(ramp(0x05050D, 0x0B2036, 0x1F5868, (s - 8) * (56 + slow) / 7));
+        const uint32_t bone = s < 8 ? mix(own->bone[0], own->bone[1], s, 7) : mix(mix(0, own->stain[s >> 2 & 1], 2, 5), own->stain[s >> 2 & 1], s & 3, 3);
+        c[G_BONE] = rgb(mix(bone, s < 8 && s > 4 ? 0xFFFFFF : s < 8 ? bone : 0x4C8CFF, 8 + slow, 50));
+        c[G_WATER] = rgb(mix(0x2864A8, 0xB0E4F8, (s * 5 + (int)(steps >> 3)) & 15, 18));
     }
 }
 // Water glitters and fire flickers: their colours change, the grains do not
 static void look_move(int t) {
     static const uint32_t flame[6] = {0x300808, 0x7C1406, 0xD03A08, 0xFF8010, 0xFFC838, 0xFFF4B0};
-    const layer_t* own = &layers[t == 0 ? 0 : (t - 1) / 2];
+    const layer_t* own = &layers[t == 0 ? 0 : t == CAVE ? LAYERS - 1 : (t - 1) / 2];
     for (int s = 0; s < 16; s++) {
         const int      wave = (s * 5 + (int)(steps >> 3)) & 15, spark = (s * 19 + (int)(steps >> 2)) & 63;
         const uint32_t deep = mix(0x14489C, own->stain[1], t == 0 ? 0 : 1, 5);
@@ -167,10 +193,15 @@ static void look_move(int t) {
         const int hot = (s < EMBER ? s * 72 / 11 : 44 + (s - EMBER) * 11) + (int)(hash(s, (int)(steps >> 2)) & 15) - 8, h = hot < 0 ? 0 : hot > 79 ? 79 : hot;
         look[t][s << 4 | G_FIRE] = rgb(mix(flame[h >> 4], flame[(h >> 4) + 1], h & 15, 16));
     }
+    if (t == CAVE) look_cave();
 }
 
 // ---- What one can do with it ----
 
+// What is left behind is the air of that place
+static uint8_t hollow(int x, int y) {
+    return y < GROUND ? G_AIR : earth[y][x] & 0xF0;
+}
 void grains_init(void) {
     world = plat_alloc(WORLD_H * WORLD_W);
     earth = plat_alloc(WORLD_H * WORLD_W);
@@ -200,6 +231,11 @@ void grains_put(int kind, int shade, int x, int y) {
     world[y][x] = (uint8_t)(shade << 4 | kind);
     wake(y, x, x);
     if (kind == G_FIRE) widen(&burning[y], x, x);
+}
+void grains_light(int light, int x, int y) {
+    if (x < 0 || y < CAVE_TOP || x >= WORLD_W || y >= WORLD_H) return;
+    earth[y][x] = (uint8_t)((8 + light) << 4 | G_DIRT);
+    if (KIND(world[y][x]) == G_AIR) world[y][x] = hollow(x, y);
 }
 void grains_fill(int kind, int x, int y, int w, int h) {
     // no sum that goes over the edge of an int
@@ -257,10 +293,6 @@ void grains_let_go(void) {
 #define FLAME(B) (KIND(B) == G_FIRE && (B) < EMBER << 4)
 #define BURNS  (BIT(G_WOOD) | BIT(G_LETTER))
 
-// What is left behind is the air of that place
-static uint8_t hollow(int x, int y) {
-    return y < GROUND ? G_AIR : earth[y][x] & 0xF0;
-}
 // Sand falls, slides, and sinks in water. Water falls and runs to the side. Row
 // by row from the side they fall to, so that nobody moves twice; left to right
 // and back in turn, so that nothing leans

@@ -7,6 +7,7 @@
 #include <string.h>
 
 #include "badger.h"
+#include "cave.h"
 #include "demo.h"
 #include "plat.h"
 #include "repl.h"
@@ -418,6 +419,9 @@ void snake_feed(const char* s, size_t len) {
     if (state == ALIVE) bulge(), mouth = 12;
     sound_event(SOUND_BITE);
 }
+bool snake_rides(void) {
+    return state == ALIVE && mood == RIDE;
+}
 int snake_length(void) {
     return state == NONE || state == SHAKE ? 0 : count;
 }
@@ -532,6 +536,11 @@ static bool his(int px, int py) {
     int bx, by;
     return badger_where(&bx, &by) && px > bx - 22 && px < bx + 22 && py > by - 22 && py < by + 18;
 }
+// Above the last cave the earth closes behind her: there the film ends, and all her
+// lines are eaten at the same height. The badger's shaft stays open
+static bool closes(int py) {
+    return py > CAVE_TOP - 100 && py < CAVE_TOP + 14 && cave_whole();
+}
 static void dig(void) {
     const int cx = (int)x, cy = (int)y;
     int       n = 0;
@@ -541,11 +550,11 @@ static void dig(void) {
         for (int i = -THICK; i <= THICK; i++) {
             if (i * i + j * j > THICK * THICK + 4) continue;
             const int k = grains_at(cx + i, cy + j);
-            if (k == G_AIR || k == G_WATER || k == G_STONE) continue;
+            if (k == G_AIR || k == G_WATER || k == G_STONE || k == G_BONE || k == G_CRYSTAL) continue;  // what is old stays whole
             grains_fill(G_AIR, cx + i, cy + j, 1, 1);
             n++;
         }
-    for (int i = 0; i < 2 && n > 1; i++) {
+    for (int i = 0; i < 2 && n > 1 && !closes(cy); i++) {
         const int fx = cx + (int)(rnd() % 27) - 13, fy = cy - (int)(rnd() % 16);
         if (grains_at(fx, fy) == G_AIR) grains_fill(G_SAND, fx, fy, 1, 1), n--;
     }
@@ -553,6 +562,16 @@ static void dig(void) {
 }
 static void leave(unsigned where) {
     const Point p = trail[where % TRAIL];
+    if (dug[where % TRAIL] > 0 && closes(p.y / 16)) {
+        dug[where % TRAIL] = 0;
+        for (int j = -THICK - 2; j <= THICK + 2; j++)
+            for (int i = -THICK - 2; i <= THICK + 2; i++) {
+                const int px = p.x / 16 + i, py = p.y / 16 + j, rough = py * 5 / 3 % 4;
+                if ((px > 182 + rough && px < 214 + rough) || (py >= CAVE_TOP && px > 50 && px < 354) || grains_at(px, py) != G_AIR) continue;
+                grains_fill(G_DIRT, px, py, 1, 1);
+            }
+        return;
+    }
     for (int n = dug[where % TRAIL] * 3 / 4; n > 0; n--) {
         const int px = p.x / 16 + (int)(rnd() % 11) - 5, py = p.y / 16 + (int)(rnd() % 11) - 5;
         if (grains_at(px, py) == G_AIR) grains_fill(G_SAND, px, py, 1, 1);
@@ -763,6 +782,7 @@ static void live(int camera) {
             // straight up out of the earth, next to him
             goal_x = x < (float)bx ? (float)bx - 42 : (float)bx + 42, goal_y = (float)(by - 4 - camera);
             room = 22, wide = 0.5f, turn = 0.16f;
+            if (y > (float)by + 12) goal_x = x;  // out of the water first, when there is some beside him
             if (y > (float)by + 30) goal_y += 30;
             else wide = 0.1f;
             if (!stopped && (y < (float)by - 2 || timer > 7 * 60)) stopped = true, timer = 0;
@@ -783,6 +803,7 @@ static void live(int camera) {
             }
             break;
     }
+    if (mood == REACH || mood == EAT) term_wake();  // she sees it, so we do
     const float dx = goal_x - x, dy = goal_y + (float)camera - y;
     if (mood == IDLE && timer >= CIRCLE && dx * dx + dy * dy < 400 && raise == 0) raise = 24;
     if (mood == IDLE && raise == 1) {  // she holds her head up and stands still; but not on what is typed

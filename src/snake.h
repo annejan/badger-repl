@@ -18,6 +18,7 @@ void snake_imported(bool is);                        // "snake" is a name in Pyt
 void snake_step(void);
 void snake_draw(uint16_t* screen, int camera);
 int  snake_tremble(void);                            // rows that the ground is shaken by, 0 to 2
+bool snake_rides(void);                              // she sits on his head
 // For Python
 void snake_feed(const char* text, size_t len);       // she grows
 int  snake_length(void);                             // characters; 0: no snake

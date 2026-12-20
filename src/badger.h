@@ -18,6 +18,8 @@ bool badger_where(int* x, int* y);                   // his middle, in the world
 bool badger_head(int* x, int* y, int* dir);
 bool badger_resting(void);                           // he stands still, sits or sleeps
 
+bool badger_cosy(void);                              // he sits with his television, and all of it is there
+
 // What one can tell him. He starts at once and forgets what he was doing.
 // px < 0: without end. Without a badger nothing happens
 void badger_drop(int x);                             // he falls in from the top

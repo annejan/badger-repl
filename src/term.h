@@ -27,6 +27,10 @@ int  term_typed(void);                          // the first row of the line bei
 void term_cursor(int* col, int* row);           // also when it blinks; the row can be above the screen
 unsigned term_scrolled(void);                   // how many rows went out at the top until now
 const uint8_t* term_bits(char c);               // 8 columns from the left, bit 0 at the top; only for what is printed
+// Nothing typed or printed for a while: the text fades, but it is still there for
+// term_at() and the snake. The next key brings it back, and so does term_wake()
+void term_wake(void);
+void term_hush(bool soon);                      // the film: after some seconds, not half a minute
 void term_draw(uint16_t* screen);
 void term_draw_typed(uint16_t* screen);         // the line being typed once more, over what lies on it
 void term_glyph(uint16_t* screen, char c, int x, int y, uint16_t colour);  // cut to the screen

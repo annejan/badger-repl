@@ -23,6 +23,22 @@ static bool ready;
 static char old[HISTORY][LINE_MAX + 1];
 static int  olds, looking;        // lines kept, and how far back we look
 static unsigned blink, scrolled;
+static bool soon;
+static int  quiet;                 // pictures since somebody typed, printed or ate
+
+#define FADE 48
+static int bright(void) {  // 0 to 16
+    const int left = (soon ? 4 * FPS : 30 * FPS) + FADE - quiet;
+    return left <= 0 ? 0 : left >= FADE ? 16 : left * 16 / FADE;
+}
+void term_wake(void) {
+    // not at once: it comes back the way it went
+    if (bright() < 16) quiet = (soon ? 4 * FPS : 30 * FPS) + (16 - bright()) * FADE / 16 - 4;
+    else quiet = 0;
+}
+void term_hush(bool is) {
+    soon = is;
+}
 
 static void newline(void) {
     col = 0;
@@ -46,8 +62,10 @@ void term_clear(void) {
     col = row = length = at = first_col = first_row = looking = 0;
     line[0] = '\0';
     ready   = false;
+    quiet   = 0;
 }
 void term_write(const char* text, size_t len) {
+    quiet = 0;
     for (size_t i = 0; i < len; i++) put(text[i]);
 }
 void term_prompt(bool more) {
@@ -96,6 +114,7 @@ static void recall(int way) {
     show(before);
 }
 void term_key(int key) {
+    quiet = 0;
     if (!ready) return;
     blink = 0;
     if (key == KEY_ENTER) {
@@ -158,7 +177,26 @@ void term_glyph(uint16_t* screen, char c, int x, int y, uint16_t colour) {
             if (b & 1 && j >= 0 && j < SCREEN_H) screen[j * SCREEN_W + x + i] = colour;
     }
 }
+// A glyph that is half there
+static void shade(uint16_t* screen, char c, int x, int y, uint16_t colour, int part) {
+    if (part == 16) {
+        term_glyph(screen, c, x, y, colour);
+        return;
+    }
+    if (c <= 32 || c >= 127) return;
+    const uint8_t* bits = &font_petme128_8x8[(c - 32) * 8];
+    for (int i = 0; i < 8; i++) {
+        if (x + i < 0 || x + i >= SCREEN_W) continue;
+        for (int b = bits[i], j = y; b != 0; b >>= 1, j++) {
+            if (!(b & 1) || j < 0 || j >= SCREEN_H) continue;
+            uint16_t* p = &screen[j * SCREEN_W + x + i];
+            const int r = *p >> 11, g = *p >> 5 & 63, l = *p & 31;
+            *p = (uint16_t)((r + ((colour >> 11) - r) * part / 16) << 11 | (g + ((colour >> 5 & 63) - g) * part / 16) << 5 | (l + ((colour & 31) - l) * part / 16));
+        }
+    }
+}
 void term_draw_typed(uint16_t* screen) {
+    if (bright() < 16) return;  // it fades: what lies on it may
     for (int r = term_typed(); r < TERM_H; r++)
         for (int c = 0; c < TERM_W; c++) {
             if (cell[r][c] == ' ') continue;
@@ -174,16 +212,41 @@ void term_draw_typed(uint16_t* screen) {
         if (y >= 0 && y + j / 8 < SCREEN_H) screen[(y + j / 8) * SCREEN_W + x + j % 8] = 0xFFFF;
     if (at < length) term_glyph(screen, line[at], x, y, 0x0000);
 }
+// It must be read on badges and names too: what lies behind the words gets dark
+typedef uint32_t __attribute__((may_alias)) word_t;
+static void dim(uint16_t* screen, int r, int from, int to, int part) {
+    const uint32_t k = (uint32_t)(16 - part * 11 / 16);
+    const int      a = from > 0 ? from * 8 - 2 : 0, b = to * 8 + 2 < SCREEN_W ? to * 8 + 2 : SCREEN_W;
+    if (part == 16) {  // 5/16 of it, two pixels at a time; a and b are even
+        for (int y = r * 8; y < r * 8 + 8; y++)
+            for (word_t *p = (word_t*)(void*)(screen + y * SCREEN_W + a), *end = p + (b - a) / 2; p < end; p++)
+                if (*p != 0) *p = (*p >> 2 & 0x39E739E7) + (*p >> 4 & 0x08610861);
+        return;
+    }
+    for (int y = r * 8; y < r * 8 + 8; y++)
+        for (uint16_t *p = screen + y * SCREEN_W + a, *end = screen + y * SCREEN_W + b; p < end; p++)
+            if (*p != 0) *p = (uint16_t)(((*p & 0xF81F) * k >> 4 & 0xF81F) | ((*p & 0x07E0) * k >> 4 & 0x07E0));
+}
 void term_draw(uint16_t* screen) {
+    const int part = bright();
+    quiet++;
+    if (part == 0) return;
+    for (int r = 0; r < TERM_H; r++)
+        for (int c = 0; c < TERM_W; c++) {
+            if (cell[r][c] == ' ') continue;
+            const int from = c;  // one space is still a part of it, two are a hole that she ate
+            while (c < TERM_W && (cell[r][c] != ' ' || (c + 1 < TERM_W && cell[r][c + 1] != ' '))) c++;
+            dim(screen, r, from, c, part);
+        }
     for (int r = 0; r < TERM_H; r++) {
         const bool prompt = memcmp(cell[r], ">>> ", 4) == 0 || memcmp(cell[r], "... ", 4) == 0;
         for (int c = 0; c < TERM_W; c++) {
             if (cell[r][c] == ' ') continue;
-            term_glyph(screen, cell[r][c], c * 8 + 1, r * 8 + 1, 0x0000);
-            term_glyph(screen, cell[r][c], c * 8, r * 8, prompt && c < 3 ? 0xFD20 : 0xE71C);
+            shade(screen, cell[r][c], c * 8 + 1, r * 8 + 1, 0x0000, part);
+            shade(screen, cell[r][c], c * 8, r * 8, prompt && c < 3 ? 0xFD20 : 0xE71C, part);
         }
     }
-    if (!ready || (blink++ / 30 & 1)) return;
+    if (!ready || (blink++ / 30 & 1) || part < 8) return;
     const int pos = first_col + at, y = (first_row + pos / TERM_W) * 8, x = pos % TERM_W * 8;
     for (int j = 0; j < 8; j++)
         for (int i = 0; i < 8; i++)

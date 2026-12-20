@@ -12,6 +12,7 @@
 #include <string.h>
 
 #include "extmod/font_petme128_8x8.h"
+#include "cave.h"
 #include "grains.h"
 #include "plat.h"
 
@@ -140,7 +141,7 @@ static void lay(int w, int h, int x, int y, float turn, int worn) {
             const int   u = (int)floorf(c * fi + s * fj + (float)w / 2 + 0.5f), v = (int)floorf(c * fj - s * fi + (float)h / 2 + 0.5f);
             const int   tone = PLATE_AT(u, v);
             if (tone == NOTHING) {  // its shadow in the earth
-                if ((PLATE_AT(u - 1, v - 1) != NOTHING || PLATE_AT(u - 2, v - 2) != NOTHING) && grains_at(x + i, y + j) != G_AIR) grains_put(G_BONE, 0, x + i, y + j);
+                if ((PLATE_AT(u - 1, v - 1) != NOTHING || PLATE_AT(u - 2, v - 2) != NOTHING) && grains_at(x + i, y + j) != G_AIR && grains_at(x + i, y + j) != G_CRYSTAL) grains_put(G_BONE, 0, x + i, y + j);
                 continue;
             }
             int shade = tone >> 4, low = (tone & 15) == G_STONE ? 0 : shade < 8 ? 0 : shade & 12, top = (tone & 15) == G_STONE ? 15 : shade < 8 ? 7 : low + 3;
@@ -503,15 +504,6 @@ static void root(float x, float y, float way, float thick, int deep) {
         if (dice(24) == 0) root(x, y, way + (dice(2) ? 1.f : -1.f), thick * 0.6f, deep);
     }
 }
-// Points that grow from the wall of the last cave
-static void crystal(int x, int y, int w, int h) {
-    const int way = h < 0 ? -1 : 1, n = h * way;
-    for (int j = 0; j < n; j++) {
-        const int half = w * (n - j) / n;
-        for (int i = -half; i <= half; i++) grains_put(G_BONE, i < -half / 3 ? 15 : i <= half / 3 ? 14 : 13, x + i + j * (x % 5 - 2) / 6, y + j * way);
-    }
-}
-
 static void grass(void) {
     for (int x = 0; x < WORLD_W; x++) {
         const int top = GROUND + 5 + (int)(2 * sinf((float)x * 0.045f) + 1.4f * sinf((float)x * 0.13f));
@@ -538,27 +530,11 @@ static void shell(int x, int y, float r, float turn) {
     for (int i = 0; i < 14; i++) line(ROCK(5), 20 + r * 0.72f * cosf((float)i * 0.45f), 20 + r * 0.72f * sinf((float)i * 0.45f), 20 + r * 0.9f * cosf((float)i * 0.45f), 20 + r * 0.9f * sinf((float)i * 0.45f), 1);
     lay(40, 40, x, y, 0, 12);
 }
-static void last_cave(void) {
-    // a hall with a floor; a thin roof over the shaft, so that one falls in
-    for (int x = 22; x < 386; x++) {
-        const float u = (float)(x - 204) / 182, arch = sqrtf(1 - u * u);
-        const int   top = 1158 - (int)(98 * arch) + (int)(3 * sinf((float)x * 0.21f) + 2 * sinf((float)x * 0.47f)), floor = 1184 + (int)(2.5f * sinf((float)x * 0.05f)) - (int)(18 * u * u * u * u);
-        if (floor > top) grains_fill(G_AIR, x, top, 1, floor - top);
-        if (!shaft(x, 4) && floor > top && dice(9) == 0) crystal(x, top - 2, 1 + dice(3), 6 + dice(16));
-    }
-    for (int x = 28; x < 380; x += x < 48 || x > 350 ? 6 : 40)  // and up from the floor
-        if (!shaft(x, 10) && (x < 52 || x > 345)) crystal(x, 1182, 2 + dice(2), -8 - dice(16));
-    for (int i = 0; i < 34; i++) {
-        const int x = 30 + dice(350);
-        if (!shaft(x, 10)) boulder(x, 1186 + dice(12), 2 + dice(7), 2 + dice(4));
-    }
-}
-
 bool history_fill(int back, int part) {
     if (plate == NULL) plate = plat_alloc(PLATE * PLATE);
     int n = 0;
     while (n < LAYERS && layers[n].year >= 2027 - back) n++;
-    if (n == 0 || part > n) return false;
+    if (n == 0 || part > n + CAVE_PARTS) return false;
     const int end = layers[n].top;
     if (part == 0) {
         luck = 20170804;
@@ -614,12 +590,16 @@ bool history_fill(int back, int part) {
         name("2019", 236, 900, 3, G_STONE);
         name("DISOBEY", 26, 1004, 1, G_BONE), name("HACKER", 122, 1012, 1, G_BONE), name("HOTEL", 126, 1022, 1, G_BONE);
         name("CAMPZONE", 232, 968, 1, G_BONE), name("ETH0", 264, 1004, 1, G_BONE);
-        pocket(G_SAND, 224, 1030, 30, 10, 100, -0.5f);
+        pocket(G_SAND, 226, 1020, 24, 7, 100, -0.5f);
     }
-    if (part == 9) {
-        last_cave();
-        carve("2017", 46, 1118, 4, G_STONE), carve("SHA2017", 54, 1158, 2, G_BONE);
-        sha(292, 1136, 0.035f);
+    if (n == LAYERS && part > 8) {  // 2017, in more parts: it is the last cave
+        if (part < 9 + CAVE_PARTS) {
+            cave_make(part - 9);
+            return true;
+        }
+        carve("2017", 22, 1124, 4, G_STONE), carve("SHA2017", 26, 1173, 2, G_BONE);
+        sha(305, 1121, 0.025f);
+        return false;
     }
     return part < n;
 }
