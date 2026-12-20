@@ -167,6 +167,9 @@ The starfish is the guest of honour: everybody at the release has one round the
 neck. So: what does it do when a badger comes near? It has infrared, which
 needs no pairing. Is it still a surprise for the visitors? Its design is
 public on GitHub, but ask the human before anything about it is shown.
+(2026-12-21: no secret any more. It is the official Hacker Hotel 2027 badge, and the
+human, who is also an admin of Hacker Hotel's website, cleared the starfish and the
+hotel drawing. This repository is public from that day.)
 
 Five or six is enough: each must do something no other can. The human decides, and
 mostly by which ones still work and are within reach.
