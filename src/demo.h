@@ -20,6 +20,7 @@ enum { KEY_ENTER = '\n', KEY_BACKSPACE = 8, KEY_TAB = 9, KEY_BREAK = 3, KEY_LEFT
 void demo_init(bool headless);             // headless: every line is done before the next frame
 void demo_frame(uint16_t* rgb565);         // 60 times a second; SCREEN_W x SCREEN_H, or NULL: nothing is drawn
 void demo_key(int key);                    // from the main thread, between frames
+void demo_tilt(bool follow);               // the sand follows how the badge is held, or not any more; with the lock
 bool demo_ready(void);                     // the prompt waits for a line
 void demo_look(int y);                     // the camera's goal: the world's row at the top of the screen; with the lock
 int  demo_camera(void);                    // that row now; with the lock

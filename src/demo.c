@@ -13,6 +13,7 @@
 #include "fun.h"
 #include "plat.h"
 #include "repl.h"
+#include "show.h"
 #include "snake.h"
 #include "sound.h"
 #include "space.h"
@@ -193,11 +194,25 @@ static void film_step(void) {
     letter = waited = 0;
     at++;
 }
+// The sensor is slow to ask: 15 times a second, and only when somebody wants it
+static bool follows;
+void demo_tilt(bool follow) {
+    follows = follow;
+    if (!follows) grains_lean(0);
+}
+static void tilt_step(void) {
+    static int smooth;
+    int        lean;
+    if (!follows || frame % 4 != 0 || !plat_tilt(&lean)) return;
+    smooth += lean * 16 - smooth / 4;  // settles at 64 times as much
+    grains_lean((smooth + (smooth < 0 ? -32 : 32)) / 64);
+}
 void demo_frame(uint16_t* screen) {
     while (headless && repl_busy()) plat_sleep_ms(1);
     plat_lock();
     frame++;
     film_step();
+    tilt_step();
     if (space_on()) {  // the flat world stands still
         space_step();
         if (screen != NULL && space_on()) {
@@ -216,6 +231,7 @@ void demo_frame(uint16_t* screen) {
         badger_step();
         snake_step();
         fun_step(camera);
+        show_step();
         cave_wake(snake_rides() && camera + SCREEN_H == WORLD_H);
     }
     wake_step(camera);
@@ -227,6 +243,7 @@ void demo_frame(uint16_t* screen) {
         cave_badge(screen, seen);
         wake_draw(screen, seen);
         badger_draw(screen, seen);
+        show_draw(screen, seen);
         term_draw(screen);
         snake_draw(screen, seen);
         cave_draw(screen, seen);

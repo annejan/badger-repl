@@ -22,6 +22,7 @@
 #include "bsp/display.h"
 #include "bsp/input.h"
 #include "bsp/led.h"
+#include "bsp/orientation.h"
 #include "bsp/power.h"
 #include "bsp/storage.h"
 #include "esp_app_desc.h"
@@ -80,6 +81,17 @@ uint32_t plat_ms(void) {
 void plat_sleep_ms(uint32_t ms) {
     const TickType_t ticks = pdMS_TO_TICKS(ms);
     vTaskDelay(ticks > 0 ? ticks : 1);
+}
+// The BMI270 in the badge: its Y reads -9.8 when the left side hangs down
+bool plat_tilt(int* lean) {
+    static int state;  // 0: never asked; -1: it does not answer
+    if (state == 0) state = bsp_orientation_enable_accelerometer() == ESP_OK ? 1 : -1;
+    bool  ready = false;
+    float y     = 0;
+    if (state < 0 || bsp_orientation_get(NULL, &ready, NULL, NULL, NULL, NULL, &y, NULL) != ESP_OK || !ready) return false;
+    const int l = (int)(y * 1.6f);  // 30 degrees is all the way
+    *lean       = l < -8 ? -8 : l > 8 ? 8 : l;
+    return true;
 }
 void plat_exit(void) {
     exiting = true;

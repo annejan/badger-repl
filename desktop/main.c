@@ -31,6 +31,10 @@ uint32_t plat_ms(void) {
 void plat_sleep_ms(uint32_t ms) {
     SDL_Delay(ms);
 }
+bool plat_tilt(int* lean) {
+    (void)lean;
+    return false;
+}
 void plat_exit(void) {
     SDL_Event e = {.type = SDL_QUIT};
     SDL_PushEvent(&e);

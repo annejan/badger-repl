@@ -9,6 +9,7 @@
 #include "py/obj.h"
 #include "py/runtime.h"
 #include "repl.h"
+#include "show.h"
 #include "space.h"
 
 // The lock is not fair: a loop that takes it again and again would stop the picture
@@ -118,6 +119,38 @@ static mp_obj_t world_dimensions(size_t n, const mp_obj_t* a) {  // dimensions([
 }
 static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(world_dimensions_obj, 0, 1, world_dimensions);
 
+static mp_obj_t world_sign(mp_obj_t text) {  // sign('name'): in neon
+    repl_guard("sign");
+    const char* t = mp_obj_str_get_str(text);
+    plat_lock();
+    show_sign(t);
+    let_go();
+    return mp_const_none;
+}
+static MP_DEFINE_CONST_FUN_OBJ_1(world_sign_obj, world_sign);
+
+static mp_obj_t world_fireworks(size_t n, const mp_obj_t* a) {  // fireworks([rockets])
+    repl_guard("fireworks");
+    const int many = n > 0 ? number(a[0]) : 5;
+    plat_lock();
+    show_fireworks(many);
+    let_go();
+    return mp_const_none;
+}
+static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(world_fireworks_obj, 0, 1, world_fireworks);
+
+// tilt(): the sand follows how one holds the badge; tilt(n): as if it hangs, -8 left to 8 right; 0: level
+static mp_obj_t world_tilt(size_t n, const mp_obj_t* a) {
+    repl_guard("tilt");
+    const int lean = n > 0 ? number(a[0]) : 0;
+    plat_lock();
+    demo_tilt(n == 0);
+    grains_lean(lean);
+    let_go();
+    return mp_const_none;
+}
+static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(world_tilt_obj, 0, 1, world_tilt);
+
 static const mp_rom_map_elem_t world_globals_table[] = {
     {MP_ROM_QSTR(MP_QSTR___name__), MP_ROM_QSTR(MP_QSTR_world)},
     {MP_ROM_QSTR(MP_QSTR_fill), MP_ROM_PTR(&world_fill_obj)},
@@ -128,6 +161,9 @@ static const mp_rom_map_elem_t world_globals_table[] = {
     {MP_ROM_QSTR(MP_QSTR_hotel), MP_ROM_PTR(&world_hotel_obj)},
     {MP_ROM_QSTR(MP_QSTR_let_go), MP_ROM_PTR(&world_let_go_obj)},
     {MP_ROM_QSTR(MP_QSTR_dimensions), MP_ROM_PTR(&world_dimensions_obj)},
+    {MP_ROM_QSTR(MP_QSTR_sign), MP_ROM_PTR(&world_sign_obj)},
+    {MP_ROM_QSTR(MP_QSTR_fireworks), MP_ROM_PTR(&world_fireworks_obj)},
+    {MP_ROM_QSTR(MP_QSTR_tilt), MP_ROM_PTR(&world_tilt_obj)},
     {MP_ROM_QSTR(MP_QSTR_neon), MP_ROM_INT(G_NEON)},
     {MP_ROM_QSTR(MP_QSTR_W), MP_ROM_INT(WORLD_W)},
     {MP_ROM_QSTR(MP_QSTR_H), MP_ROM_INT(WORLD_H)},

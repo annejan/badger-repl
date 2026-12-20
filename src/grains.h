@@ -30,6 +30,7 @@ int  grains_at(int x, int y);       // outside: G_STONE
 const uint8_t* grains_row(int y);   // a whole row of the world to read: the kind is in the low half of each byte
 void grains_gravity(int g);         // 1 down, 0 none, -1 up
 int  grains_gravity_now(void);
+void grains_lean(int l);              // the badge is tilted: -8 all to the left, 0 level, 8 all to the right
 void grains_step(int top);          // one step of the rows on the screen and some around it
 const uint16_t* grains_look(int y);  // the colours of those, all 256
 void grains_draw(uint16_t* rgb565, int top);  // SCREEN_W x SCREEN_H from that row; starts at a multiple of 4 bytes

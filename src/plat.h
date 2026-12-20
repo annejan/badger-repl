@@ -6,6 +6,7 @@
 
 #pragma once
 
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 
@@ -16,4 +17,5 @@ void     plat_log(const char* text, size_t len);  // what is typed and printed, 
 void     plat_lock(void);  // one lock for everything the two threads share; not recursive
 void     plat_unlock(void);
 void     plat_thread(void (*run)(void), size_t stack);  // MicroPython's
+bool     plat_tilt(int* lean);  // how far the right side hangs down, -8 to 8; false: nothing here can tell. Main thread
 void     plat_exit(void);  // exit(): soon, from the main thread; returns

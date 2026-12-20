@@ -22,7 +22,7 @@
 static uint8_t (*world)[WORLD_W];
 static uint8_t (*earth)[WORLD_W];  // the shade that dirt has at each place; also for the air in a tunnel
 static uint8_t (*wind)[WORLD_W];  // 64 rows, round and round: where a flame lives long and where it does not
-static int      gravity = 1;
+static int      gravity = 1, lean;
 static uint32_t seed    = 2463534242u, steps;
 
 // Where something can move, for each row: from lo to hi. Rows with nothing in
@@ -214,7 +214,10 @@ void grains_init(void) {
 void grains_clear(void) {
     memset(world, G_AIR, WORLD_H * WORLD_W);
     for (int y = 0; y < WORLD_H; y++) sleep(&awake[y]), sleep(&burning[y]);
-    gravity = 1;
+    gravity = 1, lean = 0;
+}
+void grains_lean(int l) {
+    lean = l < -8 ? -8 : l > 8 ? 8 : l;
 }
 void grains_gravity(int g) {
     gravity = g > 0 ? 1 : g < 0 ? -1 : 0;
@@ -319,7 +322,7 @@ static void fall(int from, int end) {
 #define TRY(X) ((X) >= 0 && (X) < WORLD_W && ((BIT(KIND(to[X])) & into) || FLAME(to[X])))
             int at = x;
             if (!TRY(x)) {
-                const int side = rnd() & 1 ? 1 : -1;
+                const int side = lean != 0 && (int)(rnd() >> 9 & 7) < (lean < 0 ? -lean : lean) ? (lean < 0 ? -1 : 1) : rnd() & 1 ? 1 : -1;
                 at             = TRY(x + side) ? x + side : TRY(x - side) ? x - side : -1;
                 if (at < 0 && k == G_WATER) {  // along the row, up to ten pixels at a time
                     int way = side, go = x;
@@ -356,6 +359,31 @@ static void fall(int from, int end) {
             if (at > hi) hi = at;
         }
         if (hi >= 0) wake(y, lo, hi), wake(y + gravity, lo, hi);
+    }
+}
+// Tilted: what lies loose goes to the low side too, along its row or one up. Against
+// the falling that makes a slope, water a flat one and sand a steep one. Every row
+// in turn, a quarter of them each step
+static void slide(int from, int end) {
+    const int way = lean < 0 ? -1 : 1, much = lean * way;
+    if (much < 2) return;
+    for (int y = from + 1 + (int)(steps & 3); y < end - 1; y += 4) {
+        uint8_t *row = world[y], *up = world[y - gravity];
+        int      lo = WORLD_W, hi = -1;
+        for (int x = way > 0 ? WORLD_W - 2 : 1; x >= 0 && x < WORLD_W; x -= way) {
+            const int k = KIND(row[x]);
+            if (!(BIT(k) & (BIT(G_SAND) | BIT(G_WATER) | BIT(G_LETTER)))) continue;
+            // sand only starts to run when it is steep
+            if ((int)(rnd() >> 9 & 15) >= (k == G_WATER ? much * 2 : much * 2 - 6)) continue;
+            uint8_t*       to   = KIND(row[x + way]) == G_AIR ? row : KIND(up[x + way]) == G_AIR && KIND(up[x]) == G_AIR ? up : NULL;
+            if (to == NULL) continue;
+            const int v = to == row ? y : y - gravity;
+            to[x + way] = row[x], row[x] = hollow(x, y);
+            if (v != y) wake(v, x + way, x + way);
+            if (x - 1 < lo) lo = x - 1;
+            if (x + 1 > hi) hi = x + 1;
+        }
+        if (hi >= 0) wake(y, lo < 0 ? 0 : lo, hi >= WORLD_W ? WORLD_W - 1 : hi);
     }
 }
 // Fire: its shade is how long it still lives. An ember stays, lights what burns
@@ -432,7 +460,7 @@ void grains_step(int top) {
     steps++;
     const int from = top > AROUND ? top - AROUND : 0;
     const int end  = top + SCREEN_H + AROUND < WORLD_H ? top + SCREEN_H + AROUND : WORLD_H;
-    if (gravity != 0) fall(from, end);
+    if (gravity != 0) fall(from, end), slide(from, end);
     burn(from, end);
 }
 

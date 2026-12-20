@@ -62,6 +62,7 @@ static mp_obj_t help(size_t n, const mp_obj_t* a) {  // whatever it is about
         "import beat  beat.song(3)  beat.stop()\n"
         "beat.play('kick', 'x..x..x.')  beat.tempo(140)\n"
         "import snake  snake.feed('hi')  snake.friend()\n"
+        "world.sign('you')  world.fireworks()  world.tilt()\n"
         "she ate a word?  snake.burp()   F1: the film\n"
         "dig up is not a command\n");
     return mp_const_none;
