@@ -529,3 +529,9 @@ One bullet each: what, the source, "Badge: yes/no", "Belongs: <file>".
   badgeteam/mch2022-tools `fsoverbus/` (and `fpga.py`), not `app_push.py` ("Invalid mode
   0x03"). Its bootloader of ESP-IDF 4.4.1 starts an app of 6.0.2. Source: `mch2022/README.md`.
   Badge: yes (MCH2022). Belongs: `references/conventions.md`.
+- The MCH2022's big RGB light (the iCE40's `SB_RGBA_DRV`): RGB0 is green, RGB1 red, RGB2 blue, as the
+  badge's own pin file says (its RISCV-Playground says otherwise). At the same current the green looks
+  much brighter: the camp's dim orange (red twice green) came out green. Red at 6 mA, green at 2, blue at
+  4 (`CURRENT_MODE` half: 2 mA a bit) gives orange. At the start the app shows red, green and blue for half
+  a second each, so the order can be seen. Source: `mch2022/fpga/led.v`, `mch2022/app/main/main.c`.
+  Badge: yes (MCH2022, 2026-12-21). Belongs: `references/conventions.md`.

@@ -166,6 +166,10 @@ void app_main(void) {
         }
         noise_song(conducted ? 0 : story_song());  // one band at a time: then we only dig
         bsp_led_write(strip, sizeof(strip));
+        if (now - start < 1500000) {  // the big light at the start: red, green, blue, half a second each, to see the pins are right
+            const int c = (int)((now - start) / 500000);
+            p.led[0] = p.led[1] = p.led[2] = 0, p.led[c] = 60;
+        }
         look_for_keys(0);
         const int64_t b = esp_timer_get_time();
         while (!fpga_hungry() && esp_timer_get_time() - now < 100000) vTaskDelay(1);
