@@ -1,0 +1,124 @@
+# SPDX-FileCopyrightText: 2026 Anne Jan Brouwer
+# SPDX-License-Identifier: MIT
+#
+# Every badge: its tests on a PC, and its build. The starfish's comes from its firmware's
+# own repository, as on a desk (starfish/Makefile: FIRMWARE).
+name: CI
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+
+jobs:
+  together:
+    name: All four badges on a PC (tools/all.sh)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+      - uses: actions/checkout@v4
+        with:
+          repository: badgeteam/hackerhotel2027-firmware
+          path: firmware
+      - name: Packages
+        run: |
+          sudo apt-get update
+          sudo apt-get -yqq purge man-db || true  # its trigger is slow
+          sudo apt-get install -y --no-install-recommends libsdl2-dev
+      - name: He visits each badge, and only the badges that are there
+        env:
+          FIRMWARE: ${{ github.workspace }}/firmware
+        run: |
+          tools/all.sh 120 out/all
+          tools/all.sh 120 out/no-sha sha
+          for run in all:'[2022, 2017, 2027]' no-sha:'[2022, 2027]'; do
+            got=$(grep -a -A1 'b.visit()' "out/${run%%:*}/tan.log" | tail -n 1)
+            echo "${run%%:*}: $got"
+            [ "$got" = "${run#*:}" ]
+          done
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: all-logs
+          path: out/*/*.log
+
+  sha2017:
+    name: SHA2017 simulator tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: make -C sha2017 test
+
+  mch2022-fpga:
+    name: MCH2022 FPGA tests and bitstream
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+      - uses: YosysHQ/setup-oss-cad-suite@v3
+      - name: Tests (verilator, iverilog)
+        run: make -C mch2022 test OSS="$(dirname "$(command -v yosys)")"
+      - name: Bitstream (tools/report.py refuses a slow one)
+        run: make -C mch2022 bitstream OSS="$(dirname "$(command -v yosys)")"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mch2022-bitstream
+          path: mch2022/build/ground.bin
+
+  starfish:
+    name: Starfish app in its emulator
+    runs-on: ubuntu-latest
+    env:
+      FIRMWARE: ${{ github.workspace }}/firmware
+      PREFIX: riscv64-unknown-elf  # the Makefile's default is riscv64-elf (Arch)
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: badgeteam/hackerhotel2027-firmware
+          path: firmware
+      - name: Packages
+        run: |
+          sudo apt-get update
+          sudo apt-get -yqq purge man-db || true
+          sudo apt-get install -y --no-install-recommends gcc-riscv64-unknown-elf libnewlib-dev
+      - run: make -C firmware/tools/emu
+      - run: make -C starfish sim
+      - run: make -C starfish test  # the wire test skips itself below HH_API_VERSION 10
+
+  esp-idf:
+    name: Build ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    container: espressif/idf:v6.0.2
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Tanmatsu
+            run: make build DEVICE=tanmatsu IDF_SOURCE="$IDF_PATH/export.sh"
+            out: build/tanmatsu/application.bin
+          - name: MCH2022 app
+            run: make -C mch2022/app build
+            out: mch2022/app/build/mch2022/badger.bin
+          - name: SHA2017 badge
+            run: make -C sha2017 badge
+            out: sha2017/build/*.bin
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+      - run: git config --global --add safe.directory '*'
+      - name: Build
+        shell: bash
+        run: ${{ matrix.run }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.name }}
+          path: ${{ matrix.out }}
