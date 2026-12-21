@@ -556,7 +556,7 @@ static bool there(int f) {
 
 // ---- SLAM: the last picture of the comic of Hacker Hotel 2020, by hand
 
-#define DOOR 757  // his row
+#define DOOR 862  // his row: Hacker Hotel 2020 was in February, low in its year (the top is 31 December)
 enum { HIS = 46, HERS = 96, SAYS = 126, BIG = 212, THIRD = 238, LIGHT = 274, LATEST = 306 };
 #define HOLE_X 246  // an empty place in the earth there, and who lives in it
 #define HOLE_Y 806

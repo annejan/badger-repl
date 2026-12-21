@@ -665,7 +665,9 @@ lines.txt`, or a line with `!` before it on the badge's USB console.
 2. `[badger, badger, badger]` and one mushroom: clear enough, or too much?
 3. "Check-out is never" is out, everywhere (the human, 2026-12-20: "lame"). So is "have you
    tried turning it OFF AND ON?" in the dark (2026-12-21: "goedkoop en lame"): now "did we
-   reverse the polarity of... ALL THE LEDS?", after the human's own line (`wake.c`). The word SLAM and
+   reverse the polarity of... ALL THE LEDS?", after the human's own line (`wake.c`). It comes low in
+   the 2020 layer (`DOOR`, row 862): Hacker Hotel 2020 was in February, and a layer runs from
+   31 December at the top down to 1 January (the human, 2026-12-22). The word SLAM and
    the eyes in the dark are still after the Hacker Hotel 2020 comic; that badge's fault sign
    (red eyes, red diamond) as a joke: fine with its makers?
 4. Disobey 2020: where is its RIGHT button?
