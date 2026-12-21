@@ -3,7 +3,10 @@
 //
 // Ten years of badge.team as layers in the ground. The badges and their years
 // come from the badge.team website; the fossils are drawn here, by hand, after
-// its pictures. 2018 and 2021 have no badge there, so they have no layer.
+// its pictures, or from a badge's own board files. 2018 and 2021 have no badge
+// there, so they have no layer. Nor has 2023: its Hacker Hotel badge, Anesidora,
+// was made by Anesidora Corporation, not by badge.team. WICCON 2024 is badge.team's,
+// and lies in 2024 next to that year's Hacker Hotel.
 
 #include "history.h"
 
@@ -21,8 +24,7 @@ const layer_t layers[LAYERS + 1] = {
     {2027, 96, {0x24160E, 0x6A4628}, 0x8C6838, {0x3C342E, 0xA89C88}, {0x32241A, 0xF0E0BC}, {0x8CB040, 0xD02818}},
     {2026, 152, {0x4A2812, 0x9A5E2E}, 0xC89050, {0x40352E, 0xC4B49C}, {0x2C1A10, 0xF6E6C4}, {0xE8B090, 0xB02818}},
     {2025, 282, {0x5A3C14, 0xB08038}, 0xE0B860, {0x443C30, 0xD4C8A4}, {0x241A10, 0xFAF0D4}, {0xF0C030, 0xE86040}},
-    {2024, 408, {0x4C1E14, 0xA04C2E}, 0xD88858, {0x40302C, 0xCCB0A4}, {0x28140E, 0xF6E8D4}, {0xD8A848, 0xB02020}},
-    {2023, 530, {0x3A1E28, 0x845060}, 0xB88890, {0x342C34, 0xBCACB8}, {0x1E1218, 0xF0E4DC}, {0x3C64C8, 0xE0B040}},
+    {2024, 408, {0x4C1E14, 0xA04C2E}, 0xD88858, {0x40302C, 0xCCB0A4}, {0x28140E, 0xF6E8D4}, {0xD8A848, 0x7A3CB0}},
     {2022, 630, {0x281838, 0x644080}, 0x9C78B8, {0x2C2838, 0xB0ACC8}, {0x140C1C, 0xECE6EC}, {0x8828A8, 0xF0C050}},
     {2020, 734, {0x1A2040, 0x46588C}, 0x7C90C0, {0x282C3C, 0xA8B4CC}, {0x0C1018, 0xE8ECF0}, {0xE0A818, 0xC82838}},
     {2019, 886, {0x0C2830, 0x2C6870}, 0x68A8A0, {0x20302E, 0x9CBCB8}, {0x08141A, 0xE4F0EC}, {0xD02C3C, 0x5C48B8}},
@@ -46,6 +48,7 @@ enum { NOTHING = G_AIR };  // the ground shows
 #define STAIN(S) ((8 + (S)) << 4 | G_BONE)  // 0 to 3: the first colour of the layer
 #define OTHER(S) ((12 + (S)) << 4 | G_BONE)
 #define ROCK(S)  ((S) << 4 | G_STONE)
+#define BLUE(S)  ((S) << 4 | G_CRYSTAL)  // 0 dark to 7 light: no layer has a blue of its own
 #define COUNT(A) ((int)(sizeof(A) / sizeof((A)[0])))
 typedef int8_t spot_t[2];
 
@@ -273,24 +276,49 @@ static void telegraph(int x, int y, float turn) {
     for (int i = 0; i < 5; i++) line(BONE(0), 30 + (float)i * 6, 68 + (float)(i & 1) * 2, 30 + (float)i * 6 + (i & 1 ? -2 : 2), 74 - (float)(i & 1) * 2, 1);
     lay(84, 106, x, y, turn, 12);
 }
-static void tablet(int x, int y, float turn) {
-    // no picture on the site, only words: a cracked stone tablet in lapis blue and gold
-    static const spot_t edge[] = {{2, 84}, {0, 60}, {3, 42}, {1, 24}, {6, 12}, {16, 4}, {32, 0}, {50, 1}, {64, 7}, {72, 16}, {70, 33}, {74, 48}, {72, 66}, {74, 84}, {40, 86}};
-    static const spot_t in[]   = {{7, 66}, {6, 42}, {8, 22}, {18, 10}, {34, 5}, {52, 7}, {65, 18}, {66, 40}, {68, 66}};
-    static const spot_t one[]  = {{30, 0}, {34, 10}, {29, 19}, {37, 30}, {33, 40}, {41, 50}, {38, 62}, {43, 74}, {40, 86}};
-    static const spot_t two[]  = {{37, 30}, {50, 27}, {57, 33}, {72, 30}};
-    static const spot_t three[] = {{33, 40}, {21, 46}, {15, 42}, {1, 50}};
-    shape(ROCK(9), edge, COUNT(edge)), shape(STAIN(1), in, COUNT(in));
-    path(OTHER(2), in, COUNT(in), 1.4f, true);
-    // an urn that let something out
-    static const spot_t urn[] = {{30, 26}, {44, 26}, {42, 31}, {49, 37}, {47, 47}, {40, 56}, {34, 56}, {27, 47}, {25, 37}, {32, 31}};
-    shape(OTHER(2), urn, COUNT(urn));
-    box(STAIN(0), 27, 38, 21, 2), box(STAIN(0), 28, 45, 19, 1), box(OTHER(3), 29, 24, 17, 2);
-    curl(OTHER(3), 25, 18, 5, 1.4f, 1.3f, 1), curl(OTHER(3), 48, 17, 6, 1.6f, -1.4f, 1), curl(OTHER(2), 37, 14, 4, 1.5f, 1.2f, 1);
-    for (int i = 0; i < 5; i++) box(OTHER(1 + (i & 1)), 12 + (i % 2) * 2, 30 + i * 6, 6 - (i % 3), 2), box(OTHER(1 + (i & 1)), 56 - (i % 2) * 2, 28 + i * 6, 4 + (i % 3), 2);
-    for (int i = 0; i < 9; i++) box(BONE(1), 7 + i * 7, 76, 4, 4), box(i % 3 ? BONE(3) : OTHER(3), 8 + i * 7, 70, 2, 2);
-    path(BONE(0), one, COUNT(one), 1.8f, false), path(BONE(0), two, COUNT(two), 1.3f, false), path(BONE(0), three, COUNT(three), 1.3f, false);
-    lay(74, 86, x, y, turn, 16);
+static void wiccon(int x, int y, float turn) {
+    // WICCON 2024: a cat's head that keeps your add-ons safe, with room for a name and
+    // seven SAO headers; the social battery sits on the one between the ears. Blue and
+    // white, as the real one; the battery is purple, printed in gold
+    static const spot_t edge[]  = {{15, 0}, {6, 19}, {3, 32}, {1, 44}, {0, 52}, {2, 60}, {7, 66}, {15, 69}, {28, 73}, {34, 77}, {44, 80}, {54, 77}, {60, 73}, {73, 69}, {81, 66}, {86, 60},
+                                   {88, 52}, {87, 44}, {85, 32}, {82, 19}, {73, 0}, {69, 2}, {65, 10}, {61, 18}, {59, 19}, {44, 18}, {29, 19}, {27, 18}, {23, 10}, {19, 2}};
+    static const spot_t tag[]   = {{4, 33}, {2, 44}, {1, 52}, {3, 59}, {8, 65}, {16, 68}, {72, 68}, {80, 65}, {85, 59}, {87, 52}, {86, 44}, {84, 33}};
+    static const spot_t sao[]   = {{19, 29}, {69, 29}, {12, 61}, {76, 61}, {44, 75}};
+    static const spot_t cells[] = {{28, 19}, {34, 19}, {40, 19}, {46, 19}, {52, 19}};
+    shape(BLUE(3), edge, COUNT(edge)), path(BLUE(1), edge, COUNT(edge), 1, true);
+    shape(BONE(7), tag, COUNT(tag));
+    disc(NOTHING, 15, 7, 2), disc(NOTHING, 73, 7, 2);  // for the lanyard
+    for (int i = 0; i < COUNT(sao); i++) box(BONE(0), sao[i][0] - 3, sao[i][1] - 2, 7, 4), box(BONE(5), sao[i][0] - 2, sao[i][1] - 1, 5, 2);
+    line(BLUE(6), 9, 15, 13, 11, 2), line(BLUE(6), 75, 11, 79, 15, 2);
+    // its owner's name in permanent marker: "Anus", in Permanent Marker (Font Diner,
+    // Apache-2.0), the letters badge.team writes with; drawn once at 22 points
+    static const char* const name[] = {
+        "         ##",
+        "        ####",
+        "       ######",
+        "     ########       ##    ##           #      #######",
+        "     ########      ####   ### #        ##   #########",
+        "    #########      ####  #### ##      ### ############",
+        "    #########      ####  #######      #########",
+        "   #####  ####    #####  ### ####     ##########",
+        "   ####   #####   #####  ### ####    #### #######",
+        "  ############## ###### #### ###     ####   ######",
+        "  ############## ###### #### ###    ####        ##",
+        " ############## ###########  ###  #####        ###",
+        " ####  ##  #### ###########  #########        ####",
+        " ####     ##### #### ######   ########    #######",
+        " ###      ####  ###   ####    #######     ######",
+        " ###       ##    ##    ##      ####       #####",
+        "",
+    };
+    for (int j = 0; j < COUNT(name); j++)
+        for (int i = 0; name[j][i]; i++)
+            if (name[j][i] == '#') dot(BONE(0), 17 + i, 39 + j);
+    // the social battery, + to the right: purple, printed in gold
+    box(OTHER(1), 24, 14, 37, 21), frame(STAIN(3), 24, 14, 37, 21), box(OTHER(1), 61, 20, 4, 9), frame(STAIN(3), 61, 20, 4, 9);
+    box(STAIN(2), 28, 15, 29, 2), box(STAIN(2), 28, 32, 29, 2), ring(STAIN(3), 59, 24.5f, 5, 1.2f);
+    for (int i = 0; i < COUNT(cells); i++) frame(STAIN(3), cells[i][0], cells[i][1], 5, 11), box(OTHER(i < 2 ? 3 : 2), cells[i][0] + 1, cells[i][1] + 1, 3, 9);
+    lay(88, 80, x, y, turn, 12);
 }
 static void mch(int x, int y, float turn) {
     static const spot_t edge[] = {{1, 33}, {6, 26}, {13, 20}, {13, 13}, {18, 10}, {16, 6}, {30, 4}, {35, 4}, {39, 1}, {44, 1}, {47, 6}, {44, 12}, {53, 11}, {62, 7}, {69, 2}, {77, 3}, {82, 8}, {87, 5}, {95, 6}, {99, 12}, {97, 19},
@@ -580,24 +608,25 @@ static void spine(int x, int y, int n) {
         for (int i = -8; i <= 2; i++)
             if (i * i / 8 + j * j <= 9 - (i < -3) * 2) grains_put(G_BONE, j == 1 && i < -2 ? 0 : i == -2 && j == -1 ? 0 : 6 - (j > 1), x + i, y + j);
 }
+#ifdef OWN_GROUND  // only the MCH2022's own ground has them now
 static void shell(int x, int y, float r, float turn) {
     disc(ROCK(8), 20, 20, r), curl(BONE(5), 20, 20, r, turn, 2.6f, 1.6f);
     for (int i = 0; i < 14; i++) line(ROCK(5), 20 + r * 0.72f * cosf((float)i * 0.45f), 20 + r * 0.72f * sinf((float)i * 0.45f), 20 + r * 0.9f * cosf((float)i * 0.45f), 20 + r * 0.9f * sinf((float)i * 0.45f), 1);
     lay(40, 40, x, y, 0, 12);
 }
-#ifndef OWN_GROUND
+#else
 // Each step a short while with the lock: the picture goes on in between. In the
 // order of the dice, so that the ground is always the same. A fossil takes F:
 // one to draw it, then BANDS to lay it
 #define F (1 + BANDS)
 enum {
     DIRT, PEBBLES, Y2027 = PEBBLES + 3,  // for all years
-    Y2026, EGG, KONSOOL = EGG + F, Y2025 = KONSOOL + F, Y2024, TELEGRAPH, TABLET = TELEGRAPH + F, Y2023 = TABLET + F,
-    MCH, Y2022 = MCH + F, CAT, HEART = CAT + F, PANE = HEART + F, Y2020 = PANE + F,
+    Y2026, EGG, KONSOOL = EGG + F, Y2025 = KONSOOL + F, Y2024, TELEGRAPH, WICCON = TELEGRAPH + F,
+    MCH = WICCON + F, Y2022 = MCH + F, CAT, HEART = CAT + F, PANE = HEART + F, Y2020 = PANE + F,
     MASK, SLAB = MASK + F, MATRIX = SLAB + F, PROTO = MATRIX + F, Y2019 = PROTO + F,
     CAVE, Y2017 = CAVE + CAVE_PARTS, SHA, STEPS = SHA + F
 };
-static const uint8_t first[LAYERS] = {Y2027, Y2026, KONSOOL, Y2024, TABLET, MCH, CAT, MASK, CAVE};  // of each layer
+static const uint8_t first[LAYERS] = {Y2027, Y2026, KONSOOL, Y2024, MCH, CAT, MASK, CAVE};  // of each layer
 static void fossil(int part, int at, void (*draw)(int x, int y, float turn), int x, int y, float turn) {
     if (part == at) later = true, draw(x, y, turn), later = false;
     if (part > at && part <= at + BANDS) lay_band(part - at - 1);
@@ -643,15 +672,11 @@ bool history_fill(int back, int part) {
         pocket(G_WATER, 250, 378, 46, 13, 70, -0.12f);
     }
     if (part == Y2024) {
-        name("2024", 26, 428, 3, G_STONE), name("HACKER", 26, 458, 2, G_BONE), name("HOTEL", 34, 476, 2, G_BONE);
+        name("2024", 26, 428, 3, G_STONE), name("HACKER", 26, 458, 2, G_BONE), name("HOTEL", 34, 476, 2, G_BONE), name("WICCON", 234, 560, 2, G_BONE);
         pocket(G_SAND, 157, 507, 39, 11, 90, 0.3f);
     }
     fossil(part, TELEGRAPH, telegraph, 308, 468, 0.1f);
-    fossil(part, TABLET, tablet, 92, 580, 0.05f);
-    if (part == Y2023) {
-        shell(156, 602, 9, 1.f), shell(356, 606, 6, 3.f);
-        name("2023", 250, 546, 3, G_STONE), name("HACKER", 250, 576, 2, G_BONE), name("HOTEL", 258, 594, 2, G_BONE);
-    }
+    fossil(part, WICCON, wiccon, 96, 574, -0.05f);
     fossil(part, MCH, mch, 304, 682, -0.03f);
     if (part == Y2022) {
         name("2022", 30, 646, 3, G_STONE), name("MCH2022", 24, 676, 2, G_BONE);

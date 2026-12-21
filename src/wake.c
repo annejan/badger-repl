@@ -25,7 +25,7 @@
 // Where they lie: the numbers of history_fill(). He wakes them at the row `at`,
 // for so many frames: one joke after the other, as well as it goes. CampZone's keys
 // play just before the door falls shut
-enum { EGG, KONSOOL, TELEGRAPH, TABLET, MCH, CAT, HEART, PANE, MASK, SLAB, MATRIX, PROTO, FOSSILS };
+enum { EGG, KONSOOL, TELEGRAPH, WICCON, MCH, CAT, HEART, PANE, MASK, SLAB, MATRIX, PROTO, FOSSILS };
 static const struct {
     int16_t  x, y, w, h;
     float    turn;
@@ -35,7 +35,7 @@ static const struct {
     [EGG]       = {306, 216, 80, 104, 0.16f, 178, 190, 0x60181C},
     [KONSOOL]   = {86, 344, 90, 102, -0.09f, 306, 210, 0x603008},
     [TELEGRAPH] = {308, 468, 84, 106, 0.1f, 430, 190, 0x584010},
-    [TABLET]    = {92, 580, 74, 86, 0.05f, 545, 205, 0x504018},
+    [WICCON]    = {96, 574, 88, 80, -0.05f, 538, 190, 0x401850},
     [MCH]       = {304, 682, 112, 74, -0.03f, 615, 210, 0x501060},
     [CAT]       = {44, 802, 62, 108, -0.05f, 762, 190, 0x600804},
     [PANE]      = {357, 792, 64, 92, 0.04f, 708, 150, 0x104858},
@@ -318,39 +318,18 @@ static void telegraph(int t) {
     shine(u, 64, 31, gold, (int)(15 * there));
 }
 
-// Hacker Hotel 2023, Anesidora: that is Pandora. All of it flies out of the urn and
-// through the cracks. What stays in it stands on the stone, and in binary in the lights
-static void tablet(int t) {
-    static const int8_t crack[][2] = {{34, 10}, {29, 19}, {37, 30}, {33, 40}, {41, 50}, {38, 62}, {43, 74}, {40, 86}};
-    static const uint16_t gold = RGB(0xFFC850);
-    const int glows = fade(t, 10, 30) - fade(t, 150, 36), stays = (int)(22 + 6 * sinf((float)t * 0.16f)) * glows / 32;
-    shine(37, 40, 25, gold, stays);
-    for (int i = 0; i + 1 < COUNT(crack); i++) line(crack[i][0], crack[i][1], crack[i + 1][0], crack[i + 1][1], RGB(0xFFF0B0), (fade(t, 16 + (i > 3 ? i - 3 : 4 - i) * 5, 10) * glows) >> 5, false);
-    line(37, 30, 50, 27, gold, glows, false), line(50, 27, 57, 33, gold, glows, false), line(33, 40, 21, 46, gold, glows, false), line(21, 46, 15, 42, gold, glows, false);
-    // the lid
-    const int up = (int)(4 * (ease((float)(t - 8) / 8) - ease((float)(t - 128) / 8)));
-    if (up > 0) box(30, 24, 15, 2, RGB(0xFFF8D0), glows), box(29, 24 - up, 17, 2, RGB(0xFFE080), 32);
-    for (int i = 0; i < 14; i++) {
-        const int n = t - 12 - i * 6;
-        if (n < 0 || n > 84) continue;
-        const float a = (float)i * 2.4f, u = 37 + (float)n * 0.42f * sinf(a) + 4 * sinf((float)n * 0.09f + a), v = 22 - (float)n * (0.5f + 0.09f * (float)(i % 4));
-        const int   k = n < 60 ? 32 : 32 - (n - 60) * 4 / 3;
-        const uint16_t c = i % 3 == 0 ? RGB(0x70A0FF) : i % 3 == 1 ? gold : RGB(0xFF80C0);
-        shine(u, v, n < 40 ? 8 : 6, c, n < 12 ? n : k / 2);
-        dot(at_x(u, v), at_y(u, v), 0xFFFF, k), dot(at_x(u + 1, v), at_y(u, v), c, k);
-    }
-    for (int l = 0; l < 4; l++) {  // a letter, and its bits for who reads those
-        const int n = t - 24 - l * 30;
-        if (n < 3) continue;
-        const int u = 10 + l * 14;
-        small("HOPE"[l], u + 1, 57, 2, RGB(0x181030)), small("HOPE"[l], u, 56, 2, t > 192 ? gold : n < 8 ? 0xFFFF : RGB(0xFFE898));
-        shine((float)u + 3, 61, 11, RGB(0xFF9020), 26 - n);
-        if (n >= 30 && l < 3) continue;
-        for (int i = 0; i < 8; i++) {
-            const bool is = "HOPE"[l] >> (7 - i) & 1;
-            box(8 + i * 7, 70, 2, 2, is ? RGB(0xFFF4C0) : RGB(0x302830), 32);
-            if (is) shine(8.5f + (float)i * 7, 70.5f, 6, RGB(0xFF9020), 16);
-        }
+// WICCON 2024: the social battery on the cat. One touch more each time, so it fills
+// up from red to green as its firmware does it; then it is full, and the lights go round
+static void wiccon(int t) {
+    const int all = fade(t, 8, 12) - fade(t, 168, 20), level = t < 24 ? 0 : t < 96 ? (t - 24) / 18 : 4;
+    for (int i = 0; i < 5; i++) {
+        const int touched = t - 24 - i * 18, u = 28 + i * 6;
+        uint16_t  c;
+        if (t >= 112) c = hue(t * 2 + i * 15);  // the rainbow
+        else if (i > level) continue;
+        else c = (uint16_t)((31 - level * 6) << 11 | (level * 12) << 5 | (touched >= 0 && touched < 6 ? 31 : 0));
+        box(u, 19, 5, 11, c, all), box(u + 1, 22, 3, 5, 0xFFFF, all / 2);
+        shine((float)u + 2.5f, 24.5f, 15, c, all * (i == level && t < 112 ? 22 : 14) / 32);
     }
 }
 
@@ -564,7 +543,7 @@ static void proto(int t) {
 }
 
 static void (*const does[FOSSILS])(int) = {
-    [EGG] = egg, [KONSOOL] = konsool, [TELEGRAPH] = telegraph, [TABLET] = tablet, [MCH] = mch, [CAT] = cat,
+    [EGG] = egg, [KONSOOL] = konsool, [TELEGRAPH] = telegraph, [WICCON] = wiccon, [MCH] = mch, [CAT] = cat,
     [HEART] = heart, [PANE] = pane, [MASK] = mask, [SLAB] = slab, [MATRIX] = matrix, [PROTO] = proto,
 };
 // Most of it is there: nobody filled the place with something else

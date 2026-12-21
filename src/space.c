@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: MIT
 //
 // Three scenes, all drawn through a "view": a rectangle with a scale, so that each
-// can also be small, as the picture on a television. Nothing here has a depth
-// buffer: far things are drawn first.
+// can also be small, as the picture on a television. Far things are drawn first;
+// only the hotel's blocks have a depth buffer, as they stand in each other.
 //
 // Floats are for corners and lines; a pixel costs a few additions and one or two
 // looks in a table. The tunnel is mostly that, and its texture is
@@ -18,6 +18,7 @@
 #include "grains.h"
 #include "history.h"
 #include "hotel.h"
+#include "hotel_depth.h"
 #include "plat.h"
 #include "ride.h"
 #include "snake.h"
@@ -197,9 +198,15 @@ static inline void span(int y, int a, int b, uint16_t colour) {  // from a, befo
     for (const uint32_t two = colour * 0x10001u; n >= 2; n -= 2, p += 2) *(word_t*)(void*)p = two;
     if (n > 0) *p = colour;
 }
+// The hotel's depth: its faces write how near they are, its lines look there first (draw_hotel)
+static void span_z(int y, int a, int b, uint16_t colour);
+static bool zquad;  // quad() goes through span_z
+static bool zline(int x, int y, int iz);  // a soft line: nothing nearer there, where it is so near
+static float zline_at(float part);         // how near, so far along it
+static bool zlines;                           // line() asks it
 // Four corners, or three with the last one twice; it must not be hollow. Each row
 // goes from the first pixel that an edge touches to the last one
-static void quad(const spot_t c[4], uint16_t colour) {
+PLAT_HOT static void quad(const spot_t c[4], uint16_t colour) {
     float top = c[0].y, end = top, left = c[0].x, right = left;
     for (int i = 1; i < 4; i++) {
         if (c[i].y < top) top = c[i].y;
@@ -210,7 +217,8 @@ static void quad(const spot_t c[4], uint16_t colour) {
     if (!(end > (float)v.y0 && top < (float)v.y1 && right > (float)v.x0 && left < (float)v.x1)) return;
     const int y0 = top < (float)v.y0 ? v.y0 : (int)top, y1 = end >= (float)v.y1 ? v.y1 - 1 : (int)end;
     if (y0 == y1) {
-        span(y0, left < 0 ? 0 : (int)left, right >= SCREEN_W ? SCREEN_W : (int)right + 1, colour);
+        if (zquad) span_z(y0, left < 0 ? 0 : (int)left, right >= SCREEN_W ? SCREEN_W : (int)right + 1, colour);
+        else span(y0, left < 0 ? 0 : (int)left, right >= SCREEN_W ? SCREEN_W : (int)right + 1, colour);
         return;
     }
     int lo[SCREEN_H], hi[SCREEN_H];  // 16 bits after the point
@@ -251,11 +259,14 @@ static void quad(const spot_t c[4], uint16_t colour) {
             }
         }
     }
-    for (int j = y0; j <= y1; j++)
-        if (hi[j] >= lo[j]) span(j, lo[j] >> 16, (hi[j] >> 16) + 1, colour);
+    for (int j = y0; j <= y1; j++) {
+        if (hi[j] < lo[j]) continue;
+        if (zquad) span_z(j, lo[j] >> 16, (hi[j] >> 16) + 1, colour);
+        else span(j, lo[j] >> 16, (hi[j] >> 16) + 1, colour);
+    }
 }
 // A soft line; part: 0 to 32
-static void line(spot_t a, spot_t b, uint16_t colour, int part) {
+PLAT_HOT static void line(spot_t a, spot_t b, uint16_t colour, int part) {
     if (part <= 0) return;
     const float l = (float)v.x0, r = (float)v.x1 - 1.01f, o = (float)v.y0, u = (float)v.y1 - 1.01f;
     float       from = 0, to = 1;
@@ -282,10 +293,17 @@ static void line(spot_t a, spot_t b, uint16_t colour, int part) {
     const int      dn = last > first ? (int)((n1 - n0) / (m1 - m0) * 65536.f) : 0, along_by = steep ? SCREEN_W : 1, next = steep ? 1 : SCREEN_W;
     const int      most = ((steep ? v.x1 : v.y1) - 1) * 65536 - 1, least = (steep ? v.x0 : v.y0) * 65536;
     uint16_t*      at = v.px + first * along_by;
-    for (int i = first; i <= last; i++, at += along_by, n += dn) {
+    float          iz = 0, iz_by = 0;  // the hotel's: how near it is, from a to b
+    if (zlines) {
+        const float by = (turn ? from - to : to - from) * (m1 > m0 ? 1 / (m1 - m0) : 0);
+        iz = zline_at((turn ? to : from) + by * ((float)first - m0)), iz_by = zline_at(1) - zline_at(0);
+        iz_by *= by;
+    }
+    for (int i = first; i <= last; i++, at += along_by, n += dn, iz += iz_by) {
         const int      c = n < least ? least : n > most ? most : n;
         uint16_t*      here = at + (c >> 16) * next;
         const uint32_t w = ((uint32_t)c >> 11 & 31) * (uint32_t)part >> 5;
+        if (zlines && !zline(steep ? c >> 16 : i, steep ? i : c >> 16, (int)iz)) continue;  // is anything nearer there
         if ((uint32_t)part - w > 3) blend(here, ink, (uint32_t)part - w);
         if (w > 3) blend(here + next, ink, w);
     }
@@ -321,7 +339,7 @@ static void sky_make(void) {
     }
     for (int i = 0; i < 256; i++) sun[i] = rgb(i < 110 ? mix(0xFFE070, 0xF88A3C, (float)i / 110) : mix(0xF88A3C, 0xE8246E, (float)(i - 110) / 110));
 }
-static void draw_sky(float f, int floor) {  // so many steps below the horizon something else covers all; 0: nothing does
+PLAT_HOT static void draw_sky(float f, int floor) {  // so many steps below the horizon something else covers all; 0: nothing does
     static uint16_t dimmed[2 * SKY_MID];
     const uint16_t* sky = heaven;
     if (hazy > 0) {
@@ -466,8 +484,24 @@ static void inside(int at, int step, int end, int* from, int* to) {
     if (a > *from) *from = a;
     if (b < *to) *to = b;
 }
+// A drawing's letters, copied out of flash once: a picture reads them all over, and from flash that is slow
+static const char* letters_of(const drawing_t* d) {
+    static const drawing_t* from[12];
+    static char*            to[12];
+    for (int i = 0; i < 12; i++) {
+        if (from[i] == d) return to[i];
+        if (from[i] == NULL) {
+            char* copy = plat_alloc((size_t)d->w * (size_t)d->h);
+            if (copy == NULL) return d->letters;
+            memcpy(copy, d->letters, (size_t)d->w * (size_t)d->h);
+            from[i] = d, to[i] = copy;
+            return copy;
+        }
+    }
+    return d->letters;
+}
 // A drawing with its middle at (x, y) of the board, turned by so much more
-static void put(const drawing_t* d, float x, float y, float turn, float size, bool mirror) {
+PLAT_HOT static void put(const drawing_t* d, float x, float y, float turn, float size, bool mirror) {
     const spot_t m = on_team(x, y);
     const float  c0 = cosf(turn), n0 = sinf(turn), c = team.c * c0 - team.n * n0, n = team.n * c0 + team.c * n0, s = team.s * size / 2;
     if (s < 0.02f) return;
@@ -483,6 +517,7 @@ static void put(const drawing_t* d, float x, float y, float turn, float size, bo
     if (x1 <= (float)v.x0 || y1 <= (float)v.y0 || x0 >= (float)v.x1 || y0 >= (float)v.y1) return;
     const int   a = x0 < (float)v.x0 ? v.x0 : (int)x0, b = x1 >= (float)v.x1 ? v.x1 : (int)x1 + 1, e = y1 >= (float)v.y1 ? v.y1 : (int)y1 + 1;
     const int   du = (int)(c / s * 65536) * (mirror ? -1 : 1), dw = (int)(-n / s * 65536);
+    const char* letters = letters_of(d);
     for (int j = y0 < (float)v.y0 ? v.y0 : (int)y0; j < e; j++) {
         const float px = (float)a + 0.5f - m.x, py = (float)j + 0.5f - m.y;
         int         u = (int)(((px * c + py * n) / s * (mirror ? -1 : 1) + (float)d->x) * 65536), w = (int)(((py * c - px * n) / s + (float)d->y) * 65536);
@@ -494,7 +529,7 @@ static void put(const drawing_t* d, float x, float y, float turn, float size, bo
         while (from < to && OUT(u, w)) from++, p++, u += du, w += dw;
         while (from < to && OUT(u + (to - 1 - from) * du, w + (to - 1 - from) * dw)) to--;
         for (int i = from; i < to; i++, p++, u += du, w += dw) {
-            const char k = d->letters[(w >> 16) * d->w + (u >> 16)];
+            const char k = letters[(w >> 16) * d->w + (u >> 16)];
             if (k != '.') *p = ink[(int)k];
         }
     }
@@ -1023,7 +1058,9 @@ static void draw_year(int layer, float roll, bool before_us) {
     const float    c = cosf(roll), n = sinf(roll), cell = 0.052f, burst = soft((1.75f - z) / 1.3f);
     const spot_t   here = shaft(along), there = shaft(along + z);
     const float    mx = there.x - here.x - lens.x * z + aside.x, high = there.y - here.y - lens.y * z + aside.y, my = high - (riding ? 0.6f : 0.44f);
-    const uint32_t face = mix(layers[layer].stain[layer & 1], 0xFFF0D0, 0.35f), fog = 0x08030E;
+    // which of its two colours: by its place as it was with 2023, which the faces were made for
+    const int      odd  = (layer + (layers[layer].year < 2023)) & 1;
+    const uint32_t face = mix(layers[layer].stain[odd], 0xFFF0D0, 0.35f), fog = 0x08030E;
     const float    far = clampf(z / 9, 0, 1);
     char           text[4];
     for (int i = 3, y = layers[layer].year; i >= 0; i--, y /= 10) text[i] = (char)('0' + y % 10);
@@ -1164,45 +1201,88 @@ void space_papers(void) {
 
 // ---- The third: the hotel. Its drawing is flat; this gives each line a depth
 
+// How far each grain is comes from the real building (tools/hotel_depth.py): Hotel Zuiderduin, whose
+// rounded corner the drawing shows. Its block is the body; the drawing has more than the block: those get their own
 enum { H_WALL, H_SIGN, H_STAR, H_DOOR, H_BALL, H_TREE, H_FENCE, H_BACK, H_ROOF, H_KINDS };
+// The rest of the hotel is drawn as the drawing is: its edges, and finer things that only show near
+enum { W_EDGE = H_KINDS, W_FLOOR, W_PANE, W_BRICK, W_SLAB, W_BAY };
 typedef struct {
-    int16_t x0, y0, z0, x1, y1, z1;  // pixels of the drawing, from the middle of the building; y goes down, z to the front
+    int16_t x0, y0, z0, x1, y1, z1;  // pixels of the drawing, from the middle of the block; y goes down, z to the front
     uint8_t kind, luck;
+    int8_t  nx, nz;  // a wall: which way it looks, out of 127
 } stick_t;
-#define STICKS  6000
-#define MIDDLE  195
-#define FLOOR   196
-#define LENS    430.f  // a long lens: from so far a pixel of the drawing is a pixel
+#define STICKS 6000
+#define MIDDLE HOTEL_MIDDLE
+#define FLOOR  196  // the row of the drawing where the ground is
+#define FRONT  HOTEL_FRONT
+#define LENS   430.f  // a long lens: from so far a pixel of the drawing is a pixel at the front
+#define PANELS 48
+#define FLY    700.f  // how much further away it is while we fly around it
+#define WIDE_AWAY 2.8f  // and half way: so far, for all of the hotel
+#define WIDE_UP   0.1f  // and so much higher
+#define WIDE_AT   1.5f  // when: most where a to this power is a half, so from the side
+#define GRID_N    15  // the ground: lines to each side of its middle; every other one goes while we are far
+#define NEAR_PX   16.f  // and they go when they are so many pixels apart, near
+#define FINE_T    540  // the windows of the rest of the hotel are gone by then: we come back
 static stick_t* stick;
 static int      sticks;
+typedef struct {
+    float x0, z0, x1, z1, top0, top1, nx, nz, turn;  // a piece of its walls: where, how high its roof is, which way it looks
+} panel_t;
+static panel_t panel[PANELS];
+static int     panels;
+static float   mid_x, mid_z, mid_top;  // the middle of its roof
+#define ROOFS 256
+static int16_t roof[ROOFS];  // which sticks are on its roof (and the balls): only the faces let us see them
+static int     roofs;
+// The rest of the hotel: blocks of sticks after the entrance's, which only the flight shows
+#define WING_CORNERS (int)(sizeof hotel_wing / sizeof hotel_wing[0])
+typedef struct {
+    float x, z, top, nx, nz, turn;  // a corner, and the wall from it to the next: which way it looks
+} wing_t;
+static wing_t wing[WING_CORNERS];
+static int    wing_from, wing_to[HOTEL_WINGS];  // its sticks
+static float  all_x, all_z, all_r;  // the middle of all of it, and how far it reaches
+static float  wing_x[HOTEL_WINGS], wing_z[HOTEL_WINGS];  // the middle of each block
+#define METRE 16.3f  // pixels a metre at the front corner (tools/hotel_depth.py says so)
 
+// The drawing is what one eye saw: a thing at depth z goes where that eye saw it, so as wide as it was there
+static void placed(float x, float y, float z, float* to_x, float* to_y) {
+    const float k = (LENS + FRONT - z) / LENS;
+    *to_x = (x - MIDDLE) * k, *to_y = (y - HOTEL_HORIZON) * k + HOTEL_HORIZON - FLOOR;
+}
+static float ground_z(float row) {  // the ground that the drawing has on this row: how far to the front
+    return FRONT + HOTEL_FOCAL - HOTEL_FOCAL * HOTEL_EYE / (row - HOTEL_HORIZON);
+}
 static void stick_new(float x0, float y0, float z0, float x1, float y1, float z1, int kind) {
-    if (sticks < STICKS)
-        stick[sticks++] = (stick_t){(int16_t)x0, (int16_t)y0, (int16_t)z0, (int16_t)x1, (int16_t)y1, (int16_t)z1, (uint8_t)kind, (uint8_t)(hash((int)x0 * 3 + (int)z0, (int)y0) & 255)};
+    if (sticks >= STICKS) return;
+    stick_t s = {(int16_t)x0, (int16_t)y0, (int16_t)z0, (int16_t)x1, (int16_t)y1, (int16_t)z1, (uint8_t)kind, (uint8_t)(hash((int)x0 * 3 + (int)z0, (int)y0) & 255), 0, 0};
+    float   best = 1e9f;
+    for (int i = 0; i < panels && (kind == H_WALL || kind == H_BACK); i++) {  // it looks the way of the nearest wall
+        const panel_t* p = &panel[i];
+        const float    x = (x0 + x1) / 2 - p->x0, z = (z0 + z1) / 2 - p->z0, dx = p->x1 - p->x0, dz = p->z1 - p->z0;
+        const float    along = clampf((x * dx + z * dz) / (dx * dx + dz * dz), 0, 1), ox = x - along * dx, oz = z - along * dz;
+        if (ox * ox + oz * oz < best) best = ox * ox + oz * oz, s.nx = (int8_t)(p->nx * 127), s.nz = (int8_t)(p->nz * 127);
+    }
+    stick[sticks++] = s;
 }
 static int depth(int x, int y, float* z) {  // what is there in the drawing, and how far to the front
-    const int   dx = x - MIDDLE;
-    const float u = (float)dx / 168, front = 112 * (u * u < 1 ? sqrtf(1 - u * u) : 0);
-    *z = front;
-    if (y < 20 && x > 190) return *z = 78 - (float)(x - 195) * 0.12f, H_STAR;
-    if (y < 53 && x > 104 && x < 290 && y < 47 + (x < 125 || x > 270 ? 6 : 0)) return *z = 84 - (float)(dx * dx) * 0.0022f, H_SIGN;
-    if (y > 198 && (x < 100 || x > 290)) return *z = 150, H_BALL;
-    if (y > 186 && x < 72 && y < 208) return *z = 100, H_BALL;
-    if (y > 186 && x > 100 && x < 290) return *z = 112 + 66 * sqrtf(clampf(1 - (float)((x - 194) * (x - 194)) / 5000.f, 0, 1)) * (y > 196 ? 1 : 0.8f), H_DOOR;  // the step
+    int n = hotel_z_row[y];
+    for (int i = 0; i < x >> 3; i++) n += __builtin_popcount(hotel[y][i]);
+    *z = hotel_z[n + __builtin_popcount(hotel[y][x >> 3] & ((1u << (x & 7)) - 1))];
+    const float rim = hotel_rim[x];  // the canopy over it
+    if (y < 20 && x > 190) return *z = rim - 14, H_STAR;
+    if (y < 53 && x > 104 && x < 290 && y < 47 + (x < 125 || x > 270 ? 6 : 0)) return *z = rim - 8, H_SIGN;
+    if (y > 198 && (x < 100 || x > 290)) return *z = ground_z(231), H_BALL;  // on the ground where they stand
+    if (y > 186 && x < 72 && y < 208) return *z = ground_z(206), H_BALL;
+    if (y > 186 && x > 100 && x < 290) return H_DOOR;  // the step: on the ground
     if (y > 126 && x > 138 && x < 258) {
         const float w = (float)(x - 198) / 60;
-        *z = x > 166 && x < 220 && y > 142 ? 92 : 100 + 58 * sqrtf(clampf(1 - w * w, 0, 1));  // round, and what one sees through it
+        *z += x > 166 && x < 220 && y > 142 ? -10 : 46 * sqrtf(clampf(1 - w * w, 0, 1));  // round, and what one sees through it
         return H_DOOR;
     }
-    if (x > 334 && y > 120 && !(x < 345 && y < 130)) return *z = -50 - (float)(hash(x / 14, y / 12) & 63), H_TREE;
-    if (x < 33) return *z = -20 - (float)(33 - x) * 0.8f, H_FENCE;
-    if (y > 72 + dx * dx / 700 && y < 186) *z = front * 0.93f;  // glass: behind the roof's edge
-    return H_WALL;
-}
-#define WIDE 164.f  // its body: an oval
-#define DEEP 108.f
-static float roof_at(float x) {  // it sinks to both sides
-    return -150 + x * x / 560;
+    if (x > 334 && y > 120 && !(x < 345 && y < 130)) return *z = rim - 60 - (float)(hash(x / 14, y / 12) & 63), H_TREE;
+    return x < 33 ? H_FENCE : H_WALL;
 }
 static bool drawn(const uint8_t* left, int x, int y) {
     return x >= 0 && y >= 0 && x < HOTEL_W && y < HOTEL_H && left[y * HOTEL_W + x];
@@ -1238,66 +1318,360 @@ static void sticks_of(uint8_t* left) {
             }
             if (n == 0 && (x0 != at % HOTEL_W || y0 != at / HOTEL_W)) break;  // only the end of the one before
             depth(x, y, &z1);
-            const float ax = (float)(x0 - MIDDLE), ay = (float)(y0 - FLOOR), bx = (float)(x - MIDDLE), by = (float)(y - FLOOR);
+            float ax, ay, bx, by;
+            placed((float)x0, (float)y0, z0, &ax, &ay), placed((float)x, (float)y, z1, &bx, &by);
             stick_new(ax, ay, z0, bx, by, z1, kind);
-            // the other side: the same walls, without a door
-            if (kind == H_WALL && x0 >= 33 && x0 < 362 && y0 > 45 && n > 1) stick_new(ax, ay, -z0, bx, by, -z1, H_BACK);
         }
     }
 }
-// Around the building or a part of it: an oval that lies, and sinks to its sides as the roof does
-static void hoop(float x, float y, float z, float rx, float rz, float sink, int n, int from, int to, int kind) {
-    for (int i = from; i < to; i++) {
-        const float a = (float)i * (2 * PI) / (float)n, b = (float)(i + 1) * (2 * PI) / (float)n;
-        const float ax = rx * cosf(a), bx = rx * cosf(b);
-        stick_new(x + ax, y + ax * ax * sink, z + rz * sinf(a), x + bx, y + bx * bx * sink, z + rz * sinf(b), kind);
+// Each is a block with a flat roof, drawn as the drawing is: yellow lines on the dark. The roof's edge
+// twice, as the canopy's; floors with a band of windows each, the posts between them; bricks on a
+// wall too narrow for windows. Finer things only show near (wing_lines)
+static void wing_new(float x0, float y0, float z0, float x1, float y1, float z1, int kind, float nx, float nz) {
+    const int n = sticks;
+    stick_new(x0, y0, z0, x1, y1, z1, H_ROOF);
+    if (sticks > n) stick[n].kind = (uint8_t)kind, stick[n].nx = (int8_t)(nx * 127), stick[n].nz = (int8_t)(nz * 127);
+}
+static float metre_at(float z) {  // across or up, at this depth: as the drawing's eye saw it, put through placed()
+    const float front = HOTEL_FOCAL / METRE, ahead = front + (FRONT - z) / METRE;  // metres from that eye
+    return METRE * front * (LENS + FRONT - z) / (ahead * LENS);
+}
+static void wings_make(void) {
+    float lo_x = 1e9f, hi_x = -1e9f, lo_z = 1e9f, hi_z = -1e9f;
+    for (int w = 0, from = 0; w < HOTEL_WINGS; from = hotel_wing_end[w++]) {
+        const int n = hotel_wing_end[w] - from;
+        wing_t*   c = wing + from;
+        float     turn = 0;
+        wing_x[w] = wing_z[w] = 0;
+        for (int k = 0; k < n; k++) {
+            const float* h = hotel_wing[from + k];
+            c[k].z = h[2];
+            placed(h[0], h[1], h[2], &c[k].x, &c[k].top);
+            lo_x = fminf(lo_x, c[k].x), hi_x = fmaxf(hi_x, c[k].x), lo_z = fminf(lo_z, c[k].z), hi_z = fmaxf(hi_z, c[k].z);
+        }
+        for (int k = 0; k < n; k++) turn += c[k].x * c[(k + 1) % n].z - c[(k + 1) % n].x * c[k].z, wing_x[w] += c[k].x / (float)n, wing_z[w] += c[k].z / (float)n;
+        for (int k = 0; k < n; k++) {
+            wing_t *a = &c[k], *b = &c[(k + 1) % n];
+            const float dx = b->x - a->x, dz = b->z - a->z, len = sqrtf(dx * dx + dz * dz), on = hotel_wing[from + k][3];
+            a->nx = (turn > 0 ? dz : -dz) / len, a->nz = (turn > 0 ? -dx : dx) / len, a->turn = atan2f(a->nz, a->nx);
+            wing_new(a->x, a->top, a->z, b->x, b->top, b->z, W_EDGE, 0, 0);  // the roof's edge: from every side; the depth says where it is hidden
+            if (on < 0) continue;  // a higher roof hides this wall
+            // in metres: how long, how high, and its rim as the canopy's, a double line
+            const float m = (metre_at(a->z) + metre_at(b->z)) / 2, mx = dx / m, mz = dz / METRE, long_m = sqrtf(mx * mx + mz * mz), high = -(a->top + b->top) / 2 / m;
+            const float rim = 1 - 0.5f / high;
+#define ALONG(Q0, Q1, KIND) wing_new(a->x, a->top * (Q0), a->z, b->x, b->top * (Q1), b->z, KIND, a->nx, a->nz)
+#define UP(S, Q0, Q1, KIND) wing_new(a->x + dx * (S), (a->top + (b->top - a->top) * (S)) * (Q0), a->z + dz * (S), a->x + dx * (S), (a->top + (b->top - a->top) * (S)) * (Q1), a->z + dz * (S), KIND, a->nx, a->nz)
+            ALONG(rim, rim, W_EDGE);
+            UP(0, on, 1, W_EDGE);  // its corner
+            if (long_m < 4.5f) {  // too narrow for windows: bricks, as on the drawing's blank wall
+                for (float h = high * on + 0.6f; h < high - 0.7f; h += 0.6f) ALONG(h / high, h / high, W_BRICK);
+                continue;
+            }
+            // floors of some 3 m, a band of windows on each, with mullions; the same everywhere, from the ground up
+            const int   floors = (int)fmaxf(1, (high - 0.6f) / 3 + 0.5f), bays = (int)fmaxf(1, long_m / 3.4f + 0.5f);
+            const float storey = (high - 0.6f) / (float)floors;
+            float       lo = 2, hi = 0;  // the windows: from the lowest sill to the highest head
+            for (int f = 0; f < floors; f++) {
+                const float sill = ((float)f + 0.28f) * storey / high, head = ((float)f + 0.84f) * storey / high;
+                if (sill < on) continue;  // it stands on a lower roof here
+                ALONG(sill, sill, W_FLOOR), ALONG(head, head, W_FLOOR);
+                if (f > 0) ALONG((float)f * storey / high, (float)f * storey / high, W_SLAB);
+                lo = fminf(lo, sill), hi = fmaxf(hi, head);
+            }
+            for (int i = 0; i < bays && lo < hi; i++)
+                for (int k = 0; k < 3; k++) UP(((float)i + 0.2f + 0.3f * (float)k) / (float)bays, lo, hi, k ? W_PANE : W_BAY);  // one a window from afar
+#undef ALONG
+#undef UP
+        }
+        wing_to[w] = sticks;
     }
+    for (int i = 0; i < panels; i++)  // and the entrance
+        lo_x = fminf(lo_x, panel[i].x0), hi_x = fmaxf(hi_x, panel[i].x0), lo_z = fminf(lo_z, panel[i].z0), hi_z = fmaxf(hi_z, panel[i].z0);
+    all_x = (lo_x + hi_x) / 2, all_z = (lo_z + hi_z) / 2, all_r = sqrtf((hi_x - lo_x) * (hi_x - lo_x) + (hi_z - lo_z) * (hi_z - lo_z)) / 2;
 }
 static void hotel_make(void) {
+    // the block: its corners, and its walls in pieces
+    float corner[HOTEL_CORNERS][3];  // x, z, the roof
+    mid_x = mid_z = mid_top = 0;
+    for (int i = 0; i < HOTEL_CORNERS; i++) {
+        const float* c = hotel_corner[i];
+        corner[i][1] = c[2];
+        placed(c[0], c[1], c[2], &corner[i][0], &corner[i][2]);
+        mid_x += corner[i][0] / HOTEL_CORNERS, mid_z += c[2] / HOTEL_CORNERS, mid_top += corner[i][2] / HOTEL_CORNERS;
+    }
+    panels = 0;
+    for (int i = 0; i < HOTEL_CORNERS; i++) {
+        const float *a = corner[i], *b = corner[(i + 1) % HOTEL_CORNERS];
+        const float  dx = b[0] - a[0], dz = b[1] - a[1], len = sqrtf(dx * dx + dz * dz);
+        float        nx = dz / len, nz = -dx / len;
+        if (nx * (a[0] - mid_x) + nz * (a[1] - mid_z) < 0) nx = -nx, nz = -nz;  // out
+        const int n = (int)(len / 56) + 1;
+        for (int k = 0; k < n && panels < PANELS; k++) {
+            const float s = (float)k / (float)n, e = (float)(k + 1) / (float)n;
+            panel[panels++] = (panel_t){a[0] + dx * s, a[1] + dz * s, a[0] + dx * e, a[1] + dz * e, a[2] + (b[2] - a[2]) * s, a[2] + (b[2] - a[2]) * e, nx, nz, atan2f(nz, nx)};
+        }
+    }
     uint8_t* left = tex[0];  // borrowed: it is big enough, and nobody flies yet
     for (int y = 0; y < HOTEL_H; y++)
         for (int x = 0; x < HOTEL_W; x++) left[y * HOTEL_W + x] = hotel[y][x >> 3] >> (x & 7) & 1;
     sticks_of(left);
-    // the roof and the back, which nobody sees from the street
-    for (int r = 1; r <= 4; r++) hoop(0, -150, 0, 40.f * (float)r, 26.5f * (float)r, 1 / 560.f, 40, 0, 40, H_ROOF);
-    for (int i = 0; i < 24; i++) {
-        const float a = (float)i * (PI / 12);
-        for (int r = 1; r < 4; r++) {
-            const float x0 = 40 * cosf(a) * (float)r, x1 = 40 * cosf(a) * (float)(r + 1), z = 26.5f * sinf(a);
-            stick_new(x0, -150 + x0 * x0 / 560, z * (float)r, x1, -150 + x1 * x1 / 560, z * (float)(r + 1), H_ROOF);
+    // the roof, which nobody sees from the street: flat, in rings and spokes
+    for (int i = 0; i < HOTEL_CORNERS; i++) {
+        const float *a = corner[i], *b = corner[(i + 1) % HOTEL_CORNERS];
+        for (int r = 1; r <= 4; r++) {
+            const float s = (float)r / 4, t = (float)(r - 1) / 4;
+            stick_new(mid_x + (a[0] - mid_x) * s, mid_top + (a[2] - mid_top) * s, mid_z + (a[1] - mid_z) * s, mid_x + (b[0] - mid_x) * s, mid_top + (b[2] - mid_top) * s, mid_z + (b[1] - mid_z) * s, H_ROOF);
+            stick_new(mid_x + (a[0] - mid_x) * t, mid_top + (a[2] - mid_top) * t, mid_z + (a[1] - mid_z) * t, mid_x + (a[0] - mid_x) * s, mid_top + (a[2] - mid_top) * s, mid_z + (a[1] - mid_z) * s, H_ROOF);
         }
     }
-    // the drawing is thin at both sides: posts, and floors all around them
-    for (int i = -4; i <= 4; i++)
-        for (int m = -1; m <= 1; m += 2) {
-            const float a = (float)i * 0.105f, x = WIDE * cosf(a) * (float)m, z = DEEP * sinf(a), top = roof_at(x);
-            stick_new(x, top, z, x * 1.03f, top + 10, z * 1.03f, H_BACK), stick_new(x * 0.98f, top + 10, z * 0.98f, x * 0.98f, 0, z * 0.98f, H_BACK);
-        }
-    static const int16_t level[5] = {0, -8, -44, -74, -94};
-    for (int k = 0; k < 5; k++) hoop(0, level[k], 0, WIDE, DEEP, 0, 48, -4, 4, H_BACK), hoop(0, level[k], 0, WIDE, DEEP, 0, 48, 20, 28, H_BACK);
-    hoop(0, 0, 0, WIDE, DEEP, 0, 48, 24, 48, H_BACK);
-    for (int i = -4; i <= 4; i++) {  // where the door is in front
-        const float x = (float)i * 14, z = -DEEP * sqrtf(1 - x * x / (WIDE * WIDE));
-        stick_new(x, -122, z, x, 0, z, H_BACK);
+    // and its other sides, which the drawing does not have: posts and floors
+    static const float level[5] = {0, 0.05f, 0.29f, 0.49f, 0.63f};  // of the height
+    for (int i = 0; i < panels; i++) {
+        const panel_t* p = &panel[i];
+        if ((0 - p->x0) * p->nx + (LENS + FRONT - p->z0) * p->nz > 0) continue;  // the drawing has it
+        stick_new(p->x0, p->top0, p->z0, p->x0, 0, p->z0, H_BACK);
+        for (int k = 0; k < 5; k++) stick_new(p->x0, p->top0 * level[k], p->z0, p->x1, p->top1 * level[k], p->z1, H_BACK);
+        stick_new(p->x0, p->top0, p->z0, p->x1, p->top1, p->z1, H_BACK);
     }
-    hoop(0, -70, 0, 64, 103, 0, 40, 20, 40, H_BACK);
-    static const int16_t ball[4][4] = {{-156, 2, 9, 100}, {-133, -3, 6, 100}, {-117, 20, 14, 150}, {117, 22, 15, 150}};
-    for (int b = 0; b < 4; b++)  // a circle becomes a ball with two more of them
+    static const int16_t ball[4][3] = {{39, 198, 9}, {62, 193, 6}, {78, 216, 14}, {312, 218, 15}};  // in the drawing
+    for (int b = 0; b < 4; b++) {  // a circle becomes a ball with two more of them
+        const float z = ground_z((float)(ball[b][1] + ball[b][2])), r = (float)ball[b][2] * (LENS + FRONT - z) / LENS;
+        float       x, y;
+        placed(ball[b][0], ball[b][1], z, &x, &y);
         for (int i = 0; i < 14; i++) {
-            const float a = (float)i * (PI / 7), c = (float)(i + 1) * (PI / 7), x = ball[b][0], y = ball[b][1], r = ball[b][2], z = ball[b][3];
+            const float a = (float)i * (PI / 7), c = (float)(i + 1) * (PI / 7);
             stick_new(x, y + r * sinf(a), z + r * cosf(a), x, y + r * sinf(c), z + r * cosf(c), H_ROOF);
             stick_new(x + r * cosf(a), y, z + r * sinf(a), x + r * cosf(c), y, z + r * sinf(c), H_ROOF);
         }
+    }
+    wing_from = sticks;  // and after it, the rest of the hotel
+    roofs = 0;
+    for (int i = 0; i < wing_from && roofs < ROOFS; i++)
+        if (stick[i].kind == H_ROOF) roof[roofs++] = (int16_t)i;
+    wings_make();
 }
-static void thin(int x0, int y0, int x1, int y1, uint16_t colour) {  // a line without soft edges
+// The faces of the hotel are solid. Each square of 2 by 2 pixels keeps how near they are: 1/d, a
+// bit more than 15 bits of it, and in the lowest bit whether it is the entrance's. A face draws
+// where it is not further than what is there, a line where nothing is nearer. One buffer for all
+// the hotel: its blocks stand in each other, and their own corners hide their own walls. The far
+// ones are drawn first, so that a near face's edge does not leave a square of it unpainted
+#define ZNEAR 150.f              // nearer than that is as near (1/d: 32767)
+#define ZK    (32767.f * ZNEAR)  // 1/d, in what the buffer keeps
+#define ZW    (SCREEN_W / 2)
+#define ZH    (SCREEN_H / 2)
+static uint16_t* zrow[ZH];       // its rows, ZW each: 48 KB, of the picture's own kind (its own RAM is better left to the code)
+static struct {
+    float a, b, c, lo, hi;  // a face: 1/d = a x + b y + c on the screen, and no more or less than at its corners; c: its far side in a square
+    int   tag;              // 1: the entrance
+    bool  look;             // only look, as a line does: a window on a wall
+} zf;
+static struct {
+    bool  on;    // lines look at the buffer
+    int   own;   // 1: the entrance's, which is drawn and not quite on its faces
+    float a, b;  // 1/d at the two ends
+} zl;
+static inline bool zsees(int x, int y, int iz) {  // nothing nearer there; a line's own face lets it through
+    const int f = zrow[y >> 1][x >> 1];
+    return iz + (iz >> (f & zl.own ? 4 : 6)) >= f >> 1;
+}
+// A row of a face. All its pixels in a square have one 1/d: of the face's far side in it. So a line
+// on the face is not behind it, and the two rows of a square agree
+PLAT_HOT static void span_z(int y, int a, int b, uint16_t colour) {
+    if (a < v.x0) a = v.x0;
+    if (b > v.x1) b = v.x1;
+    if (b <= a) return;
+    const int   zy = y >> 1, c0 = a >> 1, c1 = (b - 1) >> 1;
+    const float i0 = clampf(zf.a * (float)(c0 * 2 + 1) + zf.b * (float)(zy * 2 + 1) + zf.c, zf.lo, zf.hi), i1 = clampf(i0 + zf.a * (float)(2 * (c1 - c0)), zf.lo, zf.hi);
+    int         iz = (int)(i0 * 65536.f);
+    const int   step = c1 > c0 ? (int)((i1 - i0) * 65536.f / (float)(c1 - c0)) : 0;
+    uint16_t*   p = v.px + y * SCREEN_W;
+    if (zf.look) {
+        for (int c = c0; c <= c1; c++, iz += step)
+            if (zsees(c * 2, y, iz >> 16))
+                for (int x = c * 2 < a ? a : c * 2, e = c * 2 + 2 > b ? b : c * 2 + 2; x < e; x++) p[x] = colour;
+        return;
+    }
+    uint16_t* z = zrow[zy];
+    int run = -1;  // where the squares that it paints begin
+    for (int c = c0; c <= c1; c++, iz += step) {
+        const unsigned d = ((unsigned)iz >> 15 & ~1u) | (unsigned)zf.tag;
+        if (d + (d >> 6) < z[c]) {  // nearer is there; as near: two faces meet in this square
+            if (run >= 0) span(y, run, c * 2, colour), run = -1;
+            continue;
+        }
+        if (d > z[c]) z[c] = (uint16_t)d;
+        if (run < 0) run = c * 2 < a ? a : c * 2;
+    }
+    if (run >= 0) span(y, run, b, colour);
+}
+static float zline_at(float part) {
+    return zl.a + (zl.b - zl.a) * part;
+}
+static bool zline(int x, int y, int iz) {
+    return zsees(x, y, iz);
+}
+static float per[601];  // 65536 / n
+PLAT_HOT static void thin(int x0, int y0, int x1, int y1, uint16_t colour) {  // a line without soft edges
     int       dx = x1 - x0, dy = y1 - y0;
     const int ax = dx < 0 ? -dx : dx, ay = dy < 0 ? -dy : dy, n = ax > ay ? ax : ay;
     if (n > 600 || (x0 < v.x0 && x1 < v.x0) || (x0 >= v.x1 && x1 >= v.x1) || (y0 < v.y0 && y1 < v.y0) || (y0 >= v.y1 && y1 >= v.y1)) return;
     const bool all = x0 >= v.x0 && x1 >= v.x0 && x0 < v.x1 && x1 < v.x1 && y0 >= v.y0 && y1 >= v.y0 && y0 < v.y1 && y1 < v.y1;
     int        x = x0 * 65536 + 32768, y = y0 * 65536 + 32768;
+    if (zl.on) {  // the hotel's: many short lines, so without dividing
+        const float by = n > 0 ? per[n] : 0;
+        int         iz = (int)(zl.a * 65536.f);
+        const int   step = (int)((zl.b - zl.a) * by);
+        dx = (int)((float)dx * by), dy = (int)((float)dy * by);
+        for (int i = 0; i <= n; i++, x += dx, y += dy, iz += step)
+            if ((all || (x >> 16 >= v.x0 && x >> 16 < v.x1 && y >> 16 >= v.y0 && y >> 16 < v.y1)) && zsees(x >> 16, y >> 16, iz >> 16)) v.px[(y >> 16) * SCREEN_W + (x >> 16)] = colour;
+        return;
+    }
     if (n > 0) dx = dx * 65536 / n, dy = dy * 65536 / n;
     for (int i = 0; i <= n; i++, x += dx, y += dy)
         if (all || (x >> 16 >= v.x0 && x >> 16 < v.x1 && y >> 16 >= v.y0 && y >> 16 < v.y1)) v.px[(y >> 16) * SCREEN_W + (x >> 16)] = colour;
+}
+// Where the camera is, and how it looks
+typedef struct {
+    float ox, oz, cy, sy, cp, sp, mid_y, away, sc_x, sc_y, eye_x, eye_z, eye_y, r, yaw;
+    int   lit;
+} cam_t;
+static spot_t cam_toz(const cam_t* c, float x, float y, float z, float* iz) {  // both, with one division
+    const float x_ = (x - c->ox) * c->cy + (z - c->oz) * c->sy, z_ = (x - c->ox) * c->sy - (z - c->oz) * c->cy, y_ = y - c->mid_y;
+    const float d_ = c->away + z_ * c->cp + y_ * c->sp;
+    float       s_;
+    if (d_ >= ZNEAR) {
+        const float one = 1 / d_;
+        s_ = LENS * v.k * one, *iz = ZK * one;
+    } else s_ = LENS * v.k / (d_ < 30 ? 30 : d_), *iz = ZK / ZNEAR;
+    return (spot_t){c->sc_x + x_ * s_, c->sc_y + (y_ * c->cp - z_ * c->sp) * s_};
+}
+// A face of four corners, or three with the last one twice: flat, so 1/d is flat on the screen too
+PLAT_HOT static void face(const cam_t* c, const float p[4][3], uint16_t colour, int tag) {
+    spot_t s[4];
+    float  iz[4];
+    for (int k = 0; k < 4; k++) s[k] = cam_toz(c, p[k][0], p[k][1], p[k][2], &iz[k]);
+    static const uint8_t three[4][3] = {{0, 1, 2}, {0, 2, 3}, {0, 1, 3}, {1, 2, 3}};
+    float best = 0;
+    for (int t = 0; t < 4; t++) {  // the biggest of its triangles says how it lies
+        const int   i = three[t][0], j = three[t][1], k = three[t][2];
+        const float ux = s[j].x - s[i].x, uy = s[j].y - s[i].y, wx = s[k].x - s[i].x, wy = s[k].y - s[i].y, det = ux * wy - wx * uy;
+        if (fabsf(det) <= fabsf(best)) continue;
+        const float du = iz[j] - iz[i], dw = iz[k] - iz[i];
+        best = det, zf.a = (du * wy - dw * uy) / det, zf.b = (ux * dw - wx * du) / det, zf.c = iz[i] - zf.a * s[i].x - zf.b * s[i].y;
+    }
+    if (fabsf(best) < 0.01f) return;  // edge on: nothing to see
+    zf.c -= fabsf(zf.a) + fabsf(zf.b);  // the far side of a square of 2 by 2 around a point
+    zf.lo = fminf(fminf(iz[0], iz[1]), fminf(iz[2], iz[3])), zf.hi = fmaxf(fmaxf(iz[0], iz[1]), fmaxf(iz[2], iz[3])), zf.tag = tag;
+    zquad = true;
+    quad(s, colour);
+    zquad = false;
+}
+static void stick_to(const cam_t* c, const stick_t* p, int own, spot_t* a, spot_t* b) {  // and how near, for the line that thin() draws next
+    *a = cam_toz(c, (float)p->x0, (float)p->y0, (float)p->z0, &zl.a), *b = cam_toz(c, (float)p->x1, (float)p->y1, (float)p->z1, &zl.b), zl.own = own;
+}
+// A block of the rest of the hotel: the walls that look at us, then its roof if we are over it (its floor if we are under the ground)
+static void wing_faces(const cam_t* c, int w) {
+    const int from = w ? hotel_wing_end[w - 1] : 0, to = hotel_wing_end[w];
+    for (int k = from; k < to; k++) {
+        const wing_t *a = &wing[k], *b = &wing[k + 1 < to ? k + 1 : from];
+        const float   on = hotel_wing[k][3];
+        if (on < 0 || (c->eye_x - a->x) * a->nx + (c->eye_z - a->z) * a->nz < 0) continue;  // hidden, or it looks away
+        const float q[4][3] = {{a->x, a->top, a->z}, {b->x, b->top, b->z}, {b->x, b->top * on, b->z}, {a->x, a->top * on, a->z}};
+        face(c, q, hued(mix(mix(0x080608, 0x1A161A, 0.5f + 0.5f * cosf(a->turn * 2 + c->yaw)), 0, c->r)), 0);
+    }
+    float     p[4][3];
+    for (int i = w ? hotel_wing_tri_end[w - 1] : 0; i < hotel_wing_tri_end[w]; i++) {
+        const wing_t *a = &wing[from + hotel_wing_tri[i][0]], *b = &wing[from + hotel_wing_tri[i][1]], *e = &wing[from + hotel_wing_tri[i][2]];
+        const float   ux = b->x - a->x, uy = b->top - a->top, uz = b->z - a->z, wx = e->x - a->x, wy = e->top - a->top, wz = e->z - a->z;
+        float         nx = uy * wz - uz * wy, ny = uz * wx - ux * wz, nz = ux * wy - uy * wx;
+        if (ny > 0) nx = -nx, ny = -ny, nz = -nz;  // up: y goes down
+        const bool over = (c->eye_x - a->x) * nx + (c->eye_y - a->top) * ny + (c->eye_z - a->z) * nz > 0, under = c->eye_y > 0;
+        for (int k = 0; k < 3; k++) {
+            const wing_t* q = &wing[from + hotel_wing_tri[i][k]];
+            p[k][0] = q->x, p[k][1] = over ? q->top : 0, p[k][2] = q->z;
+        }
+        p[3][0] = p[2][0], p[3][1] = p[2][1], p[3][2] = p[2][2];
+        if (over || under) face(c, p, hued(mix(under && !over ? 0x060406 : w & 1 ? 0x100C10 : 0x141014, 0, c->r)), 0);  // dark, as the drawing's night
+    }
+}
+// and its lines, where nothing nearer is: the finer they are, the nearer we must be to see them. Fine:
+// how much of the windows there is (sills, heads, panes); without them the floors and bays are left. They
+// are not there near either: so many lines would be too many for a picture
+PLAT_HOT static void wing_lines(const cam_t* c, int w, const uint16_t shade[8][4], uint16_t dim, float fine) {
+    static const float apart[6] = {0, 1.3f, 1, 0.6f, 3, 3.4f};  // metres to the next one: edges, floors, panes, bricks; from afar floors and bays
+    for (int i = w ? wing_to[w - 1] : wing_from; i < wing_to[w]; i++) {
+        const stick_t* p = &stick[i];
+        const float facing = (c->eye_x - (float)p->x0) * (float)p->nx + (c->eye_z - (float)p->z0) * (float)p->nz;
+        if (facing < 0) continue;  // it looks away
+        const int order = (p->luck << 1) + 120;
+        if (order > c->lit && ((unsigned)p->luck + tick) % 23 != 0) continue;  // not yet: only a shimmer
+        if (fine <= 0 && (p->kind == W_FLOOR || p->kind == W_PANE)) continue;
+        spot_t a = cam_toz(c, (float)p->x0, (float)p->y0, (float)p->z0, &zl.a), b;
+        int    level = 7;
+        if (p->kind != W_EDGE) {  // pixels a metre there: 1/d says how far it is; then how far to the next one
+            float ppm = (METRE * 0.9f * LENS / ZK) * v.k * zl.a;
+            if (p->kind == W_PANE || p->kind == W_BAY) ppm *= fminf(1, facing * zl.a / (127 * ZK));  // side by side: closer as we see the wall more from the side
+            const float px = apart[p->kind - W_EDGE] * ppm, fade = clampf((px - 2.5f) / 3.5f, 0, 1) * (p->kind == W_FLOOR || p->kind == W_PANE ? fine * clampf((NEAR_PX - px) / 6, 0, 1) : 1);
+            const float px_floor = apart[W_FLOOR - W_EDGE] * ppm, floors = clampf((px_floor - 2.5f) / 3.5f, 0, 1) * fine * clampf((NEAR_PX - px_floor) / 6, 0, 1);
+            const float seen = p->kind == W_SLAB ? fade - floors : fade;  // from afar, and near, where the windows are not
+            if (seen <= 0) continue;
+            level = (int)(seen * 5.99f);  // and never as bright as the edges
+        }
+        b = cam_toz(c, (float)p->x1, (float)p->y1, (float)p->z1, &zl.b), zl.own = 0;
+        thin((int)a.x, (int)a.y, (int)b.x, (int)b.y, order > c->lit ? dim : shade[level][p->luck & 3]);
+    }
+}
+#define TO(X, Y, Z, S)                                                                         \
+    do {                                                                                       \
+        const float x_ = ((X)-ox) * cy + ((Z)-oz) * sy, z_ = ((X)-ox) * sy - ((Z)-oz) * cy;     \
+        const float y_ = (Y)-mid_y;                                                            \
+        const float d_ = away + z_ * cp + y_ * sp, s_ = LENS * v.k / (d_ < 30 ? 30 : d_);       \
+        S = (spot_t){sc_x + x_ * s_, sc_y + (y_ * cp - z_ * sp) * s_};                          \
+    } while (0)
+// The drawing and its other sides: what is on the far side of its middle first, for at rest there are no faces
+PLAT_HOT static void entrance_lines(const cam_t* c, const uint16_t colour[H_KINDS][4], float hit, bool solid) {
+    const float ox = c->ox, oz = c->oz, cy = c->cy, sy = c->sy, cp = c->cp, sp = c->sp, mid_y = c->mid_y, away = c->away, sc_x = c->sc_x, sc_y = c->sc_y;
+    const float r = c->r, eye_x = c->eye_x, eye_z = c->eye_z;
+    const int   lit = c->lit;
+    for (int pass = 0; pass < 2; pass++)
+        for (int i = 0; i < wing_from; i++) {
+            const stick_t* p = &stick[i];
+            if (p->kind == H_ROOF || (p->kind == H_BACK && r > 0.97f)) continue;
+            if (p->kind == H_WALL || p->kind == H_BACK) {
+                if (pass == 0) continue;  // the other side: not to be seen
+                if ((eye_x - (float)p->x0) * (float)p->nx + (eye_z - (float)p->z0) * (float)p->nz < (p->kind == H_WALL ? -r * 4 * 127 * away : 0)) continue;
+            } else {
+                const bool before_it = p->kind == H_SIGN || p->kind == H_STAR || (p->kind == H_BALL && cy > 0) || r > 0.6f || (float)p->x0 * sy - (float)p->z0 * cy < 0;
+                if (before_it != (pass == 1)) continue;
+            }
+            const int order = p->kind == H_SIGN || p->kind == H_STAR ? 60 + (p->x0 + 100) * 3 / 2 : (p->luck << 1) + (p->kind == H_BACK ? 120 : 0);
+            if (order > lit && ((unsigned)p->luck + tick) % 23 != 0) continue;  // not yet: only a shimmer
+            spot_t a, b;
+            if (solid) stick_to(c, p, 1, &a, &b);
+            else {
+                TO((float)p->x0, (float)p->y0, (float)p->z0, a);
+                TO((float)p->x1, (float)p->y1, (float)p->z1, b);
+            }
+            const uint16_t ink = order > lit ? hued(0x9C4C98) : colour[p->kind][p->luck & 3];
+            const int      x0 = (int)a.x, y0 = (int)a.y;
+            if (r == 0 && v.k > 0.8f && (p->kind == H_SIGN || p->kind == H_STAR)) {  // it shines
+                const int part = 8 + (int)(hit * 12);
+                zlines = zl.on;
+                line((spot_t){a.x + 1, a.y + 1}, (spot_t){b.x + 1, b.y + 1}, p->kind == H_SIGN ? 0xFC60 : 0xF98F, part);
+                line((spot_t){a.x - 1, a.y - 1}, (spot_t){b.x - 1, b.y - 1}, p->kind == H_SIGN ? 0xFC60 : 0xF98F, part);
+                zlines = false;
+            }
+            thin(x0, y0, (int)b.x, (int)b.y, ink);
+            if (r > 0 || v.k < 0.8f || (p->luck & 3) != 1 || p->kind >= H_TREE) continue;
+            // it burns: neon goes up from it, as far as it is
+            static const uint16_t flame[4] = {0xFFB0, 0xFC86, 0xE92D, 0x6930};
+            const int age = (int)((tick + p->luck * 7u + (unsigned)p->x0) % 40), fy = y0 - age, fx = x0 + (int)((tick >> 2) * (p->luck | 1u) >> 3 & 3) - 1;
+            if (order > lit || fy <= v.y0 || fx <= v.x0 || fx >= v.x1 || fy >= v.y1 - 1) continue;
+            if (zl.on && !(x0 >= v.x0 && x0 < v.x1 && y0 >= v.y0 && y0 < v.y1 && zsees(x0, y0, (int)zl.a))) continue;  // from where we see it
+            uint16_t* f = v.px + fy * SCREEN_W + fx;
+            if (!zl.on || zsees(fx, fy, (int)zl.a)) f[0] = flame[age / 10];
+            if (age < 24 && (!zl.on || zsees(fx, fy + 1, (int)zl.a))) f[SCREEN_W] = flame[age / 10];
+        }
 }
 static float rest(void) {
     return clampf((float)(t - HOTEL_T + REST_T) / (float)(REST_T - 30), 0, 1);
@@ -1305,26 +1679,22 @@ static float rest(void) {
 static void draw_hotel(void) {
     const float r = soft(rest()), T = (float)(HOTEL_T - REST_T), a = soft((float)t / T * 0.96f + 0.02f), up = soft((float)t / 90);
     // once around, and it ends where the drawing was made
-    const float yaw = 2 * PI * a + (1 - r) * 0.06f * sinf((float)t * 0.02f), pitch = (1 - r) * (0.06f + 0.3f * sinf(a * PI) * sinf(a * PI) + (1 - up) * -0.25f);
-    const float away = LENS + 112 * r + (1 - r) * (190 - 60 * cosf(a * 4 * PI) - 260 * (1 - up)), hit = kick();
+    // and on the way, from high and far, all of the hotel at once
+    const float side = sinf(PI * powf(a, WIDE_AT)), wide = r < 0.97f ? (1 - r) * fminf(1, 1.6f * side * side) : 0, ox = all_x * wide, oz = all_z * wide;
+    const float yaw = 2 * PI * a + (1 - r) * 0.06f * sinf((float)t * 0.02f), pitch = (1 - r) * (0.06f + (0.3f + WIDE_UP * wide) * sinf(a * PI) * sinf(a * PI) + (1 - up) * -0.25f);
+    const float away = LENS + FRONT * r + (1 - r) * (FLY + 190 - 60 * cosf(a * 4 * PI) - 260 * (1 - up)) + wide * (all_r * WIDE_AWAY - FLY), hit = kick();
     const float cy = cosf(yaw), sy = sinf(yaw), cp = cosf(pitch), sp = sinf(pitch);
-    const float mid_y = -(1 - r) * 78, sc_y = v.cy + ((float)(5 + FLOOR) - 120) * r * v.k + (1 - r) * 22 * v.k, sc_x = v.cx + (float)(8 + MIDDLE - 200) * r * v.k;
+    const float mid_y = -(1 - r) * 78 + r * (HOTEL_HORIZON - FLOOR), sc_y = v.cy + (5 + HOTEL_HORIZON - 120) * r * v.k + (1 - r) * 22 * v.k - wide * 36 * v.k, sc_x = v.cx + (float)(8 + MIDDLE - 200) * r * v.k;
     haze = r > 0 ? 0 : 0xFFF4C8, hazy = r > 0 ? r : clampf(1 - (float)t / 40, 0, 1);
     COST(C_BACK, look((vec_t){0, 0, 0}, -yaw, pitch - 0.02f, 0); v.cy = v.cy + 40 * v.k; draw_sky(F * 1.6f, 0); if (hazy < 0.5f) draw_stars(F * 1.6f, true); v.cy = v.cy - 40 * v.k);
-#define TO(X, Y, Z, S)                                                                         \
-    do {                                                                                       \
-        const float x_ = (X) * cy + (Z) * sy, z_ = (X) * sy - (Z) * cy, y_ = (Y)-mid_y;         \
-        const float d_ = away + z_ * cp + y_ * sp, s_ = LENS * v.k / (d_ < 30 ? 30 : d_);       \
-        S = (spot_t){sc_x + x_ * s_, sc_y + (y_ * cp - z_ * sp) * s_};                          \
-    } while (0)
     COST(C_MESH,  // the ground, as it was in the valley
-         for (int i = -7; i <= 7 && r < 1; i++) {
-             const float g = (float)i * 60, e = sqrtf(440.f * 440 - g * g);
+         for (int i = -GRID_N; i <= GRID_N && r < 1; i++) {  // round all of the hotel
+             const float far = all_r * 2.2f, g = (float)i * far / GRID_N, e = sqrtf(fmaxf(0, far * far - g * g));
              for (int k = 0; k < 2; k++) {
                  spot_t p; spot_t q;
-                 if (k) TO(g, 4, -e, p); else TO(-e, 4, g, p);
-                 if (k) TO(g, 4, e, q); else TO(e, 4, g, q);
-                 line(p, q, hued(mix(0x8C3CA8, 0xFF9CD8, hit * 0.6f)), (int)(22 * (1 - r)));
+                 if (k) TO(all_x + g, 4, all_z - e, p); else TO(all_x - e, 4, all_z + g, p);
+                 if (k) TO(all_x + g, 4, all_z + e, q); else TO(all_x + e, 4, all_z + g, q);
+                 line(p, q, hued(mix(0x8C3CA8, 0xFF9CD8, hit * 0.6f)), (int)(22 * (1 - r) * (i & 1 ? clampf(1 - 2 * wide, 0, 1) : 1)));
              }
          });
 #ifdef SPACE_TIMER
@@ -1339,74 +1709,75 @@ static void draw_hotel(void) {
             const uint32_t c = mix(mix(0x200830, neon[k], glow), 0xE4DF30, r);
             colour[k][n] = rgb(r > 0 ? (k >= H_BACK ? mix(c, 0, r) : c) : mix(c, haze, hazy));
         }
-    const int   lit = t * 3 - 60;
-    const float near_x = sy * away / (WIDE * WIDE), near_z = -cy * away / (DEEP * DEEP);  // a wall looks at us where x, z times this is under -1
-    // Its body is solid: what is behind it, the roof, and then the walls that look at us
-    for (int pass = 0; pass < 2; pass++) {
-        if (pass == 1 && r < 0.97f) {
-            spot_t q[4];
-            for (int i = 0; i < 8; i++) {  // in strips, the far ones first
-                const int   n = sy > 0 ? 7 - i : i;
-                const float x0 = ((float)n - 4) * 40, x1 = x0 + 40, z0 = 1.02f * DEEP * sqrtf(1 - x0 * x0 / (162.f * 162)), z1 = 1.02f * DEEP * sqrtf(1 - x1 * x1 / (162.f * 162));
-                TO(x0, roof_at(x0), z0, q[0]); TO(x1, roof_at(x1), z1, q[1]); TO(x1, roof_at(x1), -z1, q[2]); TO(x0, roof_at(x0), -z0, q[3]);
-                quad(q, hued(mix(n & 1 ? 0x1C0A34 : 0x241040, 0x9048C0, hit * 0.15f)));
+    uint16_t shade[8][4];  // the rest of the hotel: the colour of the drawing's lines, fainter as they are finer
+    for (int n = 0; n < 4; n++) {
+        const float    flick = 0.25f * sinf((float)tick * (0.21f + 0.05f * (float)n) + (float)(n * 2 + H_WALL)), glow = clampf(0.66f + flick + hit * 0.5f, 0, 1);
+        const uint32_t c = mix(mix(0x200830, neon[H_WALL], glow), 0xE4DF30, r);
+        for (int k = 0; k < 8; k++) shade[k][n] = rgb(r > 0 ? mix(mix(0, c, (float)(k + 1) / 8), 0, r) : mix(mix(0, c, (float)(k + 1) / 8), haze, hazy));
+    }
+    const uint16_t dim = rgb(r > 0 ? mix(0x3C3810, 0, r) : mix(0x3C3810, haze, hazy));
+    const int      lit = t * 3 - 60;
+    const float eye_x = ox - sy * away * cp, eye_z = oz + cy * away * cp;  // where we are, seen from above
+    const cam_t cam = {ox, oz, cy, sy, cp, sp, mid_y, away, sc_x, sc_y, eye_x, eye_z, mid_y - away * sp, r, yaw, lit};
+    // All of it is solid, the rest of the hotel too (it goes dark as we come to rest): the faces first, then the lines where nothing is nearer
+    const bool solid = r < 0.97f;
+    if (solid) {
+        memset(zrow[0], 0, ZW * ZH * sizeof(uint16_t));
+        int   by[HOTEL_WINGS + 1];  // the blocks and the entrance, the far ones first
+        float far[HOTEL_WINGS + 1];
+        for (int w = 0; w <= HOTEL_WINGS; w++) {
+            const float dx = (w < HOTEL_WINGS ? wing_x[w] : mid_x) - eye_x, dz = (w < HOTEL_WINGS ? wing_z[w] : mid_z) - eye_z;
+            int         k = w;
+            for (far[w] = dx * dx + dz * dz; k > 0 && far[by[k - 1]] < far[w]; k--) by[k] = by[k - 1];
+            by[k] = w;
+        }
+        for (int o = 0; o <= HOTEL_WINGS; o++) {
+            if (by[o] < HOTEL_WINGS) {
+                wing_faces(&cam, by[o]);
+                continue;
             }
-            for (int i = 0; i < sticks; i++) {
-                const stick_t* p = &stick[i];
-                if (p->kind != H_ROOF || (p->luck << 1) + 120 > lit) continue;
-                TO((float)p->x0, (float)p->y0, (float)p->z0, q[0]);
-                TO((float)p->x1, (float)p->y1, (float)p->z1, q[1]);
-                thin((int)q[0].x, (int)q[0].y, (int)q[1].x, (int)q[1].y, colour[H_ROOF][p->luck & 3]);
+            for (int i = 0; i < panels; i++) {  // the entrance: its walls, into the night of the drawing
+                const panel_t* p = &panel[i];
+                if ((eye_x - p->x0) * p->nx + (eye_z - p->z0) * p->nz < 0) continue;  // it looks away
+                const float wall[4][3] = {{p->x0, p->top0, p->z0}, {p->x1, p->top1, p->z1}, {p->x1, 2, p->z1}, {p->x0, 2, p->z0}};
+                face(&cam, wall, hued(mix(mix(0x0C0418, 0x241040, 0.5f + 0.5f * cosf(p->turn * 2 + yaw)), 0, r)), 1);
             }
-            static const uint32_t party[4] = {0xE8246E, 0x00A0D4, 0xFCC549, 0x9048C0};
-            const float on_now = soft((float)(lit - 300) / 300) * (1 - r);
-            for (int i = 0; i < 32; i++) {
-                const float a0 = (float)i * (PI / 16), x0 = WIDE * 0.99f * cosf(a0), z0 = DEEP * 0.97f * sinf(a0), x1 = WIDE * 0.99f * cosf(a0 + PI / 16), z1 = DEEP * 0.97f * sinf(a0 + PI / 16);
-                if ((x0 + x1) * 0.5f * near_x + (z0 + z1) * 0.5f * near_z > -0.9f) continue;
-                TO(x0, roof_at(x0), z0, q[0]); TO(x1, roof_at(x1), z1, q[1]); TO(x1, 2, z1, q[2]); TO(x0, 2, z0, q[3]);
-                quad(q, hued(mix(0x0C0418, 0x241040, 0.5f + 0.5f * cosf(a0 * 2 + yaw))));
-                for (int f = 0; f < 3 && on_now > 0; f++) {  // a party: other windows with every beat
-                    const uint32_t h = hash(i + f * 40, (int)beats);
-                    if ((h & 7) > 2) continue;
-                    const float up0 = roof_at(x0) + 24, up1 = roof_at(x1) + 24, part = 1.f / 3, a = (float)f * part + 0.04f, b = a + part - 0.08f;
-                    TO(x0, up0 * (1 - a) - 4, z0, q[0]); TO(x1, up1 * (1 - a) - 4, z1, q[1]); TO(x1, up1 * (1 - b) - 4, z1, q[2]); TO(x0, up0 * (1 - b) - 4, z0, q[3]);
-                    quad(q, hued(mix(0x180A28, party[h >> 3 & 3], (0.28f + 0.3f * hit) * on_now)));
+            for (int i = 0; i < panels; i += 2) {  // its roof, in pieces from the middle; its floor if we are under the ground
+                const panel_t *p = &panel[i], *n = &panel[(i + 1) % panels];
+                for (int k = 0; k < 1 + (cam.eye_y > 2); k++) {
+                    const float under[4][3] = {{mid_x, 2, mid_z}, {p->x0, 2, p->z0}, {p->x1, 2, p->z1}, {n->x1, 2, n->z1}}, roof[4][3] = {{mid_x, mid_top, mid_z}, {p->x0, p->top0, p->z0}, {p->x1, p->top1, p->z1}, {n->x1, n->top1, n->z1}};
+                    face(&cam, k ? under : roof, hued(mix(k ? 0x0C0418 : mix(i & 2 ? 0x1C0A34 : 0x241040, 0x9048C0, hit * 0.15f), 0, r)), 1);
                 }
             }
         }
-        for (int i = 0; i < sticks; i++) {
-            const stick_t* p = &stick[i];
-            if (p->kind == H_ROOF || (p->kind == H_BACK && r > 0.97f)) continue;
-            if (p->kind == H_WALL || p->kind == H_BACK) {
-                if (pass == 0) continue;  // the other side: not to be seen
-                if ((float)p->x0 * near_x + (float)p->z0 * near_z > (p->kind == H_WALL ? 4 * r : 0) - 0.96f) continue;
-            } else {
-                const bool before_it = p->kind == H_SIGN || p->kind == H_STAR || (p->kind == H_BALL && cy > 0) || r > 0.6f || (float)p->x0 * sy - (float)p->z0 * cy < 0;
-                if (before_it != (pass == 1)) continue;
+        static const uint32_t party[4] = {0xE8246E, 0x00A0D4, 0xFCC549, 0x9048C0};
+        const float on_now = soft((float)(lit - 300) / 300) * (1 - r);
+        for (int i = 0; i < panels && on_now > 0; i++) {  // a party: other windows with every beat
+            const panel_t* p = &panel[i];
+            if ((eye_x - p->x0) * p->nx + (eye_z - p->z0) * p->nz < 0) continue;  // it looks away
+            for (int f = 0; f < 3; f++) {
+                const uint32_t h = hash(i + f * 40, (int)beats);
+                if ((h & 7) > 2) continue;
+                const float up0 = p->top0 + 24, up1 = p->top1 + 24, part = 1.f / 3, a = (float)f * part + 0.04f, b = a + part - 0.08f;
+                const float pane[4][3] = {{p->x0, up0 * (1 - a) - 4, p->z0}, {p->x1, up1 * (1 - a) - 4, p->z1}, {p->x1, up1 * (1 - b) - 4, p->z1}, {p->x0, up0 * (1 - b) - 4, p->z0}};
+                zf.look = zl.on = true, zl.own = 1;
+                face(&cam, pane, hued(mix(0x180A28, party[h >> 3 & 3], (0.28f + 0.3f * hit) * on_now)), 1);
+                zf.look = zl.on = false;
             }
-            const int order = p->kind == H_SIGN || p->kind == H_STAR ? 60 + (p->x0 + 100) * 3 / 2 : (p->luck << 1) + (p->kind == H_BACK ? 120 : 0);
-            if (order > lit && ((unsigned)p->luck + tick) % 23 != 0) continue;  // not yet: only a shimmer
+        }
+        zl.on = true;
+        for (int k = 0; k < roofs; k++) {  // the lines on its roof
+            const stick_t* p = &stick[roof[k]];
+            if ((p->luck << 1) + 120 > lit) continue;
             spot_t a, b;
-            TO((float)p->x0, (float)p->y0, (float)p->z0, a);
-            TO((float)p->x1, (float)p->y1, (float)p->z1, b);
-            const uint16_t c = order > lit ? hued(0x9C4C98) : colour[p->kind][p->luck & 3];
-            const int      x0 = (int)a.x, y0 = (int)a.y;
-            if (r == 0 && v.k > 0.8f && (p->kind == H_SIGN || p->kind == H_STAR)) {  // it shines
-                const int part = 8 + (int)(hit * 12);
-                line((spot_t){a.x + 1, a.y + 1}, (spot_t){b.x + 1, b.y + 1}, p->kind == H_SIGN ? 0xFC60 : 0xF98F, part);
-                line((spot_t){a.x - 1, a.y - 1}, (spot_t){b.x - 1, b.y - 1}, p->kind == H_SIGN ? 0xFC60 : 0xF98F, part);
-            }
-            thin(x0, y0, (int)b.x, (int)b.y, c);
-            if (r > 0 || v.k < 0.8f || (p->luck & 3) != 1 || p->kind >= H_TREE) continue;
-            // it burns: neon goes up from it
-            static const uint16_t flame[4] = {0xFFB0, 0xFC86, 0xE92D, 0x6930};
-            const int age = (int)((tick + p->luck * 7u + (unsigned)p->x0) % 40), fy = y0 - age, fx = x0 + (int)((tick >> 2) * (p->luck | 1u) >> 3 & 3) - 1;
-            if (order > lit || fy <= v.y0 || fx <= v.x0 || fx >= v.x1 || fy >= v.y1 - 1) continue;
-            uint16_t* f = v.px + fy * SCREEN_W + fx;
-            f[0] = flame[age / 10];
-            if (age < 24) f[SCREEN_W] = flame[age / 10];
+            stick_to(&cam, p, 1, &a, &b);
+            thin((int)a.x, (int)a.y, (int)b.x, (int)b.y, colour[H_ROOF][p->luck & 3]);
         }
     }
+    entrance_lines(&cam, colour, hit, solid);  // the drawing and its other sides
+    const float fine = clampf((float)(FINE_T - t) / 120, 0, 1);  // as we come back to the entrance, fewer lines
+    for (int w = 0; w < HOTEL_WINGS && solid; w++) wing_lines(&cam, w, shade, dim, fine);
+    zl.on = false;
 #ifdef SPACE_TIMER
     cost_add(C_HOTEL, cost_now() - began);
 #endif
@@ -1528,8 +1899,11 @@ void space_init(void) {
     flat  = plat_alloc(SCREEN_W * SCREEN_H * 2);
     tex   = plat_alloc(TEX_H * TEX_W);
     stick = plat_alloc(STICKS * sizeof(stick_t));
+    uint16_t* z = plat_alloc(ZW * ZH * 2);
+    for (int y = 0; y < ZH; y++) zrow[y] = z + y * ZW;
     hotel_make();
     sky_make();
+    for (int n = 1; n <= 600; n++) per[n] = 65536.f / (float)n;
 }
 void space_reset(void) {
     on = leaving = riding = false, zoom = fallen = 0;

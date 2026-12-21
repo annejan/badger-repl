@@ -116,7 +116,7 @@ static int at(int dx, int up) {
     const int y = Y - s * up;
     if (g != 0 && (s > 0 ? y < 0 : y >= WORLD_H)) return G_AIR;  // he may come in from there
     const int kind = grains_at(X + dx, y);
-    return kind == G_CRYSTAL || (kind == G_BONE && y >= CAVE_TOP) ? G_STONE : kind;  // what he must not break
+    return (kind == G_CRYSTAL || kind == G_BONE) && y >= CAVE_TOP ? G_STONE : kind;  // what he must not break
 }
 static bool hard(int kind) {  // neither air, water nor sand
     return !is_free(kind) && kind != G_SAND;

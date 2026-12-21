@@ -48,7 +48,7 @@ static const char* const in_valley[] = {"BADGER", "SNEK", "SOLDER", "FLUX", "LAN
 static const struct {  // the years go by; who is slow goes on with the one that is there
     const char* text;
     int         layer;  // of history.c
-} in_tunnel[] = {{"SHA2017", 8}, {"ETH0", 7}, {"CAMPZONE", 7}, {"DISOBEY", 6}, {"MCH2022", 5}, {"HH2023", 4}, {"HH2024", 3}, {"TANMATSU", 2}, {"BORNHACK", 1}, {"HOTEL", 0}};
+} in_tunnel[] = {{"SHA2017", 7}, {"ETH0", 6}, {"CAMPZONE", 6}, {"DISOBEY", 5}, {"MCH2022", 4}, {"WICCON", 3}, {"HH2024", 3}, {"TANMATSU", 2}, {"BORNHACK", 1}, {"HOTEL", 0}};
 #define LONGEST 8
 #define VALLEYS (sizeof(in_valley) / sizeof(in_valley[0]))
 #define TUNNELS (sizeof(in_tunnel) / sizeof(in_tunnel[0]))

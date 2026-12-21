@@ -86,6 +86,121 @@ plan: `world.hotel()` builds it, the next line lets go of it, and it pours down
 as yellow sand and is the first ground. The picture is Hacker Hotel's: ask them
 before the release, and it is not under our licence.
 
+In 3D (`world.dimensions(3)`, its third scene) the drawing has the depth of the real
+building since 2026-12-21: Hotel Zuiderduin in the 3D BAG (LoD 2.2, pand
+NL.IMBAG.Pand.0373100000014987; © 3DBAG by tudelft3d and 3DGI, CC BY 4.0). Its credit
+is in the repository (README, REUSE.toml), not in the film: the human, 2026-12-21, "no
+need to credit public money public data". A camera
+was fitted that puts the model on the drawing (the outlines 89% the same); the drawn
+front is the rounded south-east corner of a block 9.8 m high. `tools/hotel_depth.py`
+sends a ray through each pixel of the drawing into the model and writes
+`src/hotel_depth.h`: a depth for each grain, the canopy over each column, and the
+block's corners. The model has no canopy: the drawn one is wider, so it, the sign and
+the stars get the depth of the roof's edge below them; the balls stand on the ground,
+the trees are behind. A metre is as wide as the drawing has it at the front corner
+(16.3 pixels); the heights stay as drawn. The scene's lens (430) is longer than the
+drawing's (356), so each grain is put where the drawing's eye saw it: at rest the scene
+is the drawing to the pixel, and the back of the block is some 9% narrower than real.
+The model is in `ref/zuiderduin-3dbag.json` (not in git).
+
+The human, 2026-12-21: "should we put in the whole hotel . . not just this tiny bit of
+it ?" Yes: the rest of it (some 214 by 92 m, towers to 31 m over NAP) is in the flight
+too. `tools/hotel_depth.py` takes the flat roofs of LoD 1.3, lays them on a grid of half
+a metre, leaves out the entrance block and what is thinner than two metres or smaller
+than 80 m², and makes a block of each: 7 blocks, 94 corners, 80 triangles for the
+roofs. Their corners go through the same camera as the block's, so they meet it. A wall
+starts on the lowest roof beside it (ten points along it, 1.5 m out), and what of it stands
+in a higher block is hidden there; a wall that a higher roof hides all along is left out.
+In the scene each block has a dark roof (when we are over it), dark walls that look at us,
+and lines on them (made once). Halfway the
+camera goes far out and a little higher round the middle of all of it, so the
+whole hotel is seen from the side; the ground grows with it. The scene is as long as
+before, and it comes to rest as before. The blocks go dark as we come to rest and
+are gone when it is nearly still: from the drawing's eye the towers would stand above
+the canopy where the drawing has sky. Per picture, the flight draws some 210 of their
+sticks (300 at most) and some 100 quads (120 at most) more.
+
+The human, 2026-12-21, of the film: "bunch of z-order errors it looks like". They were:
+the blocks were drawn in order of their middles, and two of them stand in the entrance; the
+blocks are not convex, so a wall that looks at us can be behind its own roof; and the lines
+had no test at all, so posts and roof edges showed through the dark faces. Now the hotel has a
+depth buffer (400 x 240, 16 bits, 192 KB of its own; since then half of that each way, below): all the faces, of the blocks and of
+the entrance, write 1/d and their colour where they are nearer; the lowest bit says "the
+entrance". Then the lines are drawn where nothing is more than 1.6% nearer, the entrance's on
+its own faces 6% (its drawing is not quite on them). The sign, the stars, their glow, the
+party windows and the flames look too. Only the rows and columns that the faces cover were
+cleared. Under the ground (the first frames, in the haze) the blocks have a floor. At rest
+(r 0.97 and on) there are no faces and nothing looks: that part of the film is the same to
+the byte, and so is all outside the scene. Desktop, the hotel's part of a picture: 0.098 ms
+before, 0.146 ms now (worst 0.13 to 0.20); not yet timed on the badge.
+
+The human, 2026-12-21: "perhaps the style of the 'additional' hotel stuff can be made to
+better fit the image style". The blocks were dark purple boxes with posts and floors in neon
+colours. Now they are drawn as the drawing is: the yellow of its lines (the entrance's, with
+the same flicker), on faces that are near black, without purple. A metre is 16.3 pixels at the
+front, and less further back as `placed()` makes it (`metre_at()`). On each wall:
+
+- The roof's edge twice, 0.5 m apart, as the rim of the canopy.
+- Floors of some 3 m from the ground up (the wall minus 0.6 m for its rim, in whole floors;
+  OSM has 5 levels), the same on all the blocks. On each floor a band of windows: a line at
+  the sill and at the head. A bay every 3.4 m, and in each a window: two posts and a mullion,
+  from the lowest sill to the highest head. Where the wall stands on a lower roof, only the
+  floors above that roof.
+- A wall shorter than 4.5 m has no windows but bricks: a line every 0.6 m, as the blank wall
+  at the left of the drawing.
+
+From far all that would be a yellow fill, so each line knows how far it is from the next one
+(edges: always; sills and heads 1.3 m; posts 1 m; the first post of a bay 3.4 m; bricks 0.6 m)
+and it shows only where that is more than 2.5 pixels, brighter up to 6 pixels, never as bright
+as the edges. For posts the wall seen from the side counts too. From far a line at each floor
+takes the place of the sills and heads, till they are there. So the flight shows the blocks
+with floor lines from afar, a window grid nearer, all of it as one drawing.
+
+1921 sticks for the blocks (480 before), 4523 of the 6000 in all. Per picture the flight draws
+up to 686 of them (310 before), some 300 to 600 in most of it. Desktop, the hotel's part of a
+picture in the scene (t 6 to 726, three runs each): 0.143 ms before, 0.157 ms now; the whole
+picture 0.209 and 0.222 ms. At rest and outside the scene nothing changed, to the byte.
+
+On the badge that was too slow: in the flight (film 167.5 to 180.5) the worst picture
+took up to 20 ms, over the 16.7 ms of a frame. The worst picture in each "DEMO at" line:
+
+| DEMO at | before the whole hotel | with it | now |
+|---|---|---|---|
+| 165 | | | 12.0 |
+| 170 | 12.7 | 14.3 | 12.3 to 13.6 |
+| 175 | 11.0 | 18.0 | 14.8 to 16.0 |
+| 180 | 11.3 | 19.9 | 16.0 to 16.6 |
+| 185 | 13.2 | 19.1 | 15.5 to 17.0 |
+
+"Now" is four runs; in the last three no picture took more than 16.7 ms (the fourth had its
+depth in the badge's own RAM, below). The human agreed to three changes (2026-12-21), and
+these were done:
+
+- The depth buffer is half as wide and half as high: 200 x 120, 48 KB in PSRAM, all of it
+  cleared each picture. A face writes in each square of 2 x 2 pixels the depth of its far
+  side there; a line looks at (x / 2, y / 2). The faces are drawn from far to near (the blocks
+  and the entrance by the distance to their middles, walls before roofs), so the edge of a
+  near face paints over what is behind it.
+- The fine lines on the walls (sills, heads, posts) go as the camera comes back to the
+  entrance (from t 420 to 540 of the scene) and where they are more than 10 to 16 pixels
+  apart. Edges and floor lines stay.
+- When the camera is far out, every second line of the ground grid goes.
+
+And some that change no pixel: a corner's place and depth with one division
+(`cam_toz()`), a table of 1/n for the lines' depth, the glow's depth added along the line,
+the roof lines by a list. The most of it: the functions that draw most pixels (`quad`,
+`line`, `draw_sky`, `put`, `span_z`, `thin`, `face`, `wing_lines`, `entrance_lines`) are
+in the badge's own RAM (`PLAT_HOT` in `plat.h`), and the letters of the art are copied to
+PSRAM once. With the depth buffer in its own RAM and without that, 175 to 185 took 18 to 20
+ms; with the code there, 15 to 17. With both in its own RAM, only 32 KB of it was left
+(81 KB now), and it was no faster: so the depth is in PSRAM.
+
+Not of use: from near to far with a mask of what is painted (slower, 24 ms, and dark
+seams), and from near to far without it (holes at the edges).
+At rest (film 179.9 on) and outside the scene the pictures are the same to the byte
+(desktop: 166, 179.9, 180, 180.5, 181, 182, 185, 190, 200; and 20, 60, 140, 165 against
+HEAD). 175 to 185 are still close to the frame: 16.5 ms at worst at 180.
+
 ## The two are badge.team's mascots
 
 The human, 2026-12-20: "see our logos . .", with the logo (`ref/badgeteam-logo.png`,
@@ -177,6 +292,42 @@ mostly by which ones still work and are within reach.
 **The four, since the human's last word on it: Tanmatsu, MCH2022, SHA2017 and
 Hacker Hotel 2027, on one board or in a printed holder.** The human has them.
 The others in the table are for later, if at all.
+
+### The fossils in the ground (the human, 2026-12-21)
+
+The ground (`src/history.c`) has a layer for each year with a badge.team badge, the
+youngest on top: 2027, 2026, 2025, 2024, 2022, 2020, 2019, 2017 (`LAYERS` 8). 2018
+and 2021 have no badge.team badge. **2023 has no layer any more**: Hacker Hotel 2023's
+badge, Anesidora Mk1, was made by Anesidora Corporation, not by badge.team. Its stone
+tablet, its wake-up (Pandora's urn) and "HH2023" in the ride's tunnel are gone; 2024
+now runs down to where 2022 starts (rows 408 to 630).
+
+**WICCON 2024** is in, in the 2024 layer, lower left of the Hacker Hotel 2024 telegraph, its
+name carved beside it. It is badge.team's (`badgeteam/WICCON2024-hardware`,
+CERN-OHL-P-2.0; Wietse Boonstra, Renze Nicolai). Two boards: the badge is the cat's head
+(`nametag_sao_holder`, 150 x 137 mm, a white field for a name, seven SAO headers, two
+holes for the lanyard in the ears); the other is the "social battery" SAO (five touch
+cells with a light each, a CH32V003). The fossil is the head with the battery on the
+header between the ears. As the real ones, the human said: the cat is blue and white
+("the cat part ... was blue and white"), the battery purple ("batterij is paars", "met
+goud"). The blue comes from the crystal grains (`BLUE()` in history.c; crystal now stops
+the badger only in the cave, as bone does); the purple is the 2024 layer's second stain,
+which was red (so the telegraph's small "2024" is purple too). On the name field:
+"Anus" in Permanent Marker (Font Diner, Apache-2.0), "a much used badge team font", the
+human; drawn once at 22 points into `wiccon()`. When he digs
+past it (row 538) the cells fill up one by one, red to green, as the battery's firmware
+does, and then go round in a rainbow (its second mode).
+
+The 3D tunnel's year faces take one of their layer's two stains by its place; with
+2023 gone 2022 and older would have swapped, so `draw_year()` keeps their old place
+(the human, 2026-12-21: "old colours were nicer").
+
+Badge, whole film with all this (2026-12-21): every 5 s window under 16.7 ms worst but
+one: at 185 s 18.07 (the agent's runs: 15.5 to 15.7 there). The ground scenes are under
+10 ms.
+
+Skipped by the human, also badge.team's or near it: ECSC21, Troopers 2023 and 2024,
+BornHack 2024 and 2025, WHY2025.
 
 ## The holder
 
@@ -388,7 +539,9 @@ lines.txt`, or a line with `!` before it on the badge's USB console.
   The file may hold the second to start at; it runs 5 s (`main/main.c`).
 - `world.years()` was 13 parts of up to 51 ms under the lock: up to three pictures lost. Now
   91 steps of 0 to 9 ms on the badge (2026-12-21); the world is the same to the byte (a hash
-  of it on the badge, `7ae84c3d` before and after). The end's last zoom (part IN of
+  of it on the badge, `7ae84c3d` before and after). Since 2023 went out and WICCON came in
+  (2026-12-21) it is 90 steps, and the world is another one (still the same each time;
+  not measured on the badge yet). The end's last zoom (part IN of
   `src/finale.c`) was about 100 pictures of 14 to 20.7 ms; now 24 of 14.0 to 16.2.
 
 ### Questions about the new parts
@@ -469,6 +622,14 @@ lines.txt`, or a line with `!` before it on the badge's USB console.
 ## Lessons for the skill
 
 One bullet each: what, the source, "Badge: yes/no", "Belongs: <file>".
+
+- To see a badge from its KiCad files: `kicad-cli pcb export svg --layers
+  F.Silkscreen,Edge.Cuts,F.Mask --exclude-drawing-sheet --page-size-mode 2`, then
+  `inkscape X.svg --export-type=png --export-width=900 --export-background=white
+  --export-background-opacity=1`. The back (`B.Silkscreen,B.Mask`, `--mirror`) often has the
+  logo and the words. And check who made a badge before it goes into a history of one team:
+  Hacker Hotel 2023's was not badge.team's. Source: WICCON 2024 in `src/history.c`. Badge: no.
+  Belongs: `references/conventions.md`.
 
 - MicroPython in an app through `ports/embed`: one's own modules come in with
   `USER_C_MODULES` in the `.mk` that includes `embed.mk`; their C files are
@@ -567,3 +728,19 @@ One bullet each: what, the source, "Badge: yes/no", "Belongs: <file>".
   apart in each colour. Buffers on 128 bytes; the driver syncs the caches itself. Source:
   `plat_fade` in `main/main.c`, its test at the start. Badge: yes. Belongs: `references/conventions.md`.
 
+- Ordering whole objects far to near fails as soon as two solids stand in each other or one is
+  not convex; back-face culling is no hidden-surface test for an L. A depth buffer for the dark
+  faces only (1/d is flat on the screen for a flat face: one add a pixel), and the lines tested
+  against it with a bias of 1.5%, fixed all of it at once, for an estimated 1 ms on the badge. Clear only
+  what the faces cover, per row. Prove it first with a flat colour per block and the lines off.
+  Source: `draw_hotel` in `src/space.c`, 2026-12-21. Badge: not yet timed. Belongs: `references/conventions.md`.
+- Solid blocks from footprints: when walls look wrong (a wall hangs below the ground, a roof is missing),
+  fill the walls in red and the roofs in green for one picture and draw one block at a time. Here the
+  outward normal had the wrong sign, so the back walls were drawn and the front ones were not. Source:
+  `wings_make` in `src/space.c`. Badge: no. Belongs: `references/conventions.md`.
+- On the P4 a demo's drawing code is slow from flash once the L2 cache is full of
+  pictures: the worst frame of a 3D scene went from 18 to 20 ms to 15 to 17 ms with its
+  nine hottest functions in IRAM (`IRAM_ATTR` and `noinline`, some 16 KB). A 48 KB depth
+  buffer in internal RAM instead of PSRAM gave nothing more, and the internal heap is in
+  pieces (largest block 63 KB of 139 KB free). Source: this project, the hotel, 2026-12-21.
+  Badge: yes. Belongs: performance.md.

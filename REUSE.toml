@@ -19,3 +19,8 @@ SPDX-License-Identifier = "CC0-1.0"
 path = ["src/hotel.h"]
 SPDX-FileCopyrightText = ["Hacker Hotel (the header picture of hackerhotel.nl)", "2026 Anne Jan Brouwer (these grains)"]
 SPDX-License-Identifier = "CC-BY-SA-4.0"
+
+[[annotations]]
+path = ["src/hotel_depth.h"]
+SPDX-FileCopyrightText = ["Hacker Hotel (the header picture of hackerhotel.nl)", "3DBAG by tudelft3d and 3DGI (the model of the building)", "2026 Anne Jan Brouwer (these depths)"]
+SPDX-License-Identifier = "CC-BY-SA-4.0 AND CC-BY-4.0"

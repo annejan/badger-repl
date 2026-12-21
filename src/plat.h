@@ -10,6 +10,15 @@
 #include <stddef.h>
 #include <stdint.h>
 
+// The few functions that draw most pixels: on the badge in its own RAM, as code from flash is slow
+// to fetch once the cache is full of pictures
+#ifdef ESP_PLATFORM
+#include "esp_attr.h"
+#define PLAT_HOT IRAM_ATTR __attribute__((noinline))
+#else
+#define PLAT_HOT
+#endif
+
 void*    plat_alloc(size_t size);  // big and zeroed: PSRAM on the badge
 uint32_t plat_ms(void);
 void     plat_sleep_ms(uint32_t ms);

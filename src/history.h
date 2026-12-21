@@ -12,7 +12,7 @@
 #include "own_ground.h"
 #else
 #define GROUND 96  // the first row below the sky
-#define LAYERS 9
+#define LAYERS 8
 #endif
 
 typedef struct {
