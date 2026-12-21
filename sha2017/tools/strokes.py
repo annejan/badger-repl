@@ -141,6 +141,7 @@ for name in order:
         items.append((kind, tone, int(big), len(pts), len(p)))
         pts += p
     heads.append((name, first, len(items) - first))
+# REUSE-IgnoreStart: the headers of the files it writes
 with open(sys.argv[2], 'w') as f:
     f.write('// SPDX-FileCopyrightText: 2026 Stichting Badge.Team (the mascots)\n'
             '// SPDX-FileCopyrightText: 2026 Anne Jan Brouwer (these pixels)\n'
@@ -158,4 +159,5 @@ with open(sys.argv[3], 'w') as f:
     f.write('// SPDX-FileCopyrightText: 2026 Anne Jan Brouwer\n// SPDX-License-Identifier: MIT\n//\n'
             '// Made by tools/strokes.py: the names of the drawings.\n\n#pragma once\n\n#include "pen.h"\n\n'
             + ''.join('extern const art_t %s;\n' % name.upper() for name in order))
+# REUSE-IgnoreEnd
 print(len(pts), 'points,', len(items), 'strokes')

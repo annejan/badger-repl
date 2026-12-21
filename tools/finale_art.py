@@ -405,8 +405,10 @@ for name in LETTERS:
     xs = [x for x, _ in LETTERS[name][0]]
     make('letter_' + name, (min(xs) - 2, 352, max(xs) + 9, 404), letter, which=name)
 
+# REUSE-IgnoreStart: the headers of the files it writes
 out = ['// SPDX-FileCopyrightText: Stichting Badge.Team (the mascots), Anne Jan Brouwer (these pixels)',
        '// SPDX-License-Identifier: CC-BY-4.0',
+# REUSE-IgnoreEnd
        '//', "// badge.team's logo in parts: the badger with his computer and his television, the",
        '// snek on her hoverboard, the letters. Written by tools/finale_art.py, where the',
        '// shapes are. Only finale.c includes this.',

@@ -211,8 +211,10 @@ b.oval(58, 50, 2.2, 2.2, 'p', 1.0), b.oval(65, 50, 2.2, 2.2, 'v', 1.0)
 for i in range(4):
     b.line([(8 + i * 3, 48.6), (8 + i * 3, 52)], 0.9)
 
+# REUSE-IgnoreStart: the headers of the files it writes
 out = ['// SPDX-FileCopyrightText: Stichting Badge.Team (the mascots), Anne Jan Brouwer (these pixels)',
        '// SPDX-License-Identifier: CC-BY-4.0',
+# REUSE-IgnoreEnd
        '//', "// badge.team's badger and snek on their hoverboard, from behind, after the logo.",
        '// Written by tools/space_art.py, where the shapes are. Two letters to a pixel:',
        '// they get turned, and a line must then stay whole. Only space.c includes this.',

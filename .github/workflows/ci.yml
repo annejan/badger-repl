@@ -63,6 +63,8 @@ jobs:
         with:
           submodules: true
       - uses: YosysHQ/setup-oss-cad-suite@v3
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}  # without it the runner's address soon hits the API's limit
       - name: Tests (verilator, iverilog)
         run: make -C mch2022 test OSS="$(dirname "$(command -v yosys)")"
       - name: Bitstream (tools/report.py refuses a slow one)

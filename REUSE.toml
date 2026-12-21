@@ -1,0 +1,16 @@
+version = 1
+
+[[annotations]]
+path = [".gitignore", ".gitmodules", "**/.gitignore", "*.md", "**/README.md", "mount/boards.json"]
+SPDX-FileCopyrightText = "2026 Anne Jan Brouwer"
+SPDX-License-Identifier = "CC0-1.0"
+
+[[annotations]]
+path = ["desktop/mpconfigport.h", "sha2017/sim/*.txt"]
+SPDX-FileCopyrightText = "2026 Anne Jan Brouwer"
+SPDX-License-Identifier = "MIT"
+
+[[annotations]]
+path = ["partition_tables/**", "sdkconfigs/**"]
+SPDX-FileCopyrightText = ["2024 Nicolai Electronics", "2026 Anne Jan Brouwer"]
+SPDX-License-Identifier = "CC0-1.0"
