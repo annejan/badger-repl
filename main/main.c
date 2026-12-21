@@ -12,6 +12,7 @@
 // This file is CC0-1.0, to copy into a port. The app is MIT.
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -36,6 +37,7 @@
 #include "conduct.h"
 #include "demo.h"
 #include "driver/gpio.h"
+#include "driver/ppa.h"
 #include "driver/uart.h"
 #include "esp_rom_gpio.h"
 #include "soc/gpio_sig_map.h"
@@ -85,8 +87,59 @@ static SemaphoreHandle_t lock;
 static void (*python)(void);
 static volatile bool exiting;
 
-void* plat_alloc(size_t size) {
-    return heap_caps_calloc(1, size, MALLOC_CAP_SPIRAM);
+void* plat_alloc(size_t size) {  // on a cache line of 128, so that the PPA may read and write it
+    return heap_caps_aligned_calloc(128, 1, (size + 127) & ~(size_t)127, MALLOC_CAP_SPIRAM);
+}
+
+// The fade with the Pixel Processing Accelerator: black, as much of it as is not kept, over the
+// picture. Its own client; the foreground is A4 with one alpha for all, so its bytes do not count
+static ppa_client_handle_t fader;
+static void*               black;  // the foreground's place: w * h / 2 bytes
+static size_t              black_size;
+bool plat_fade(uint16_t* to, const uint16_t* from, int w, int h, unsigned keep) {
+    const size_t need = ((size_t)w * (size_t)h / 2 + 127) & ~(size_t)127;
+    if (((uintptr_t)to & 127) != 0 || ((size_t)w * (size_t)h * 2) % 128 != 0 || (w & 1) != 0) return false;
+    if (fader == NULL) {
+        const ppa_client_config_t config = {.oper_type = PPA_OPERATION_BLEND};
+        if (ppa_register_client(&config, &fader) != ESP_OK) return false;
+    }
+    if (black_size < need) {
+        heap_caps_free(black);
+        black      = heap_caps_aligned_calloc(128, 1, need, MALLOC_CAP_SPIRAM);
+        black_size = black != NULL ? need : 0;
+        if (black == NULL) return false;
+    }
+    const ppa_blend_oper_config_t op = {
+        .in_bg = {.buffer = from, .pic_w = (uint32_t)w, .pic_h = (uint32_t)h, .block_w = (uint32_t)w, .block_h = (uint32_t)h, .blend_cm = PPA_BLEND_COLOR_MODE_RGB565},
+        .in_fg = {.buffer = black, .pic_w = (uint32_t)w, .pic_h = (uint32_t)h, .block_w = (uint32_t)w, .block_h = (uint32_t)h, .blend_cm = PPA_BLEND_COLOR_MODE_A4},
+        .out   = {.buffer = to, .buffer_size = (uint32_t)(w * h * 2), .pic_w = (uint32_t)w, .pic_h = (uint32_t)h, .blend_cm = PPA_BLEND_COLOR_MODE_RGB565},
+        .bg_alpha_update_mode = PPA_ALPHA_NO_CHANGE,
+        .fg_alpha_update_mode = PPA_ALPHA_FIX_VALUE,
+        .fg_alpha_fix_val     = keep >= 256 ? 0 : 255 - (keep * 255 + 128) / 256,
+        .fg_fix_rgb_val       = {.r = 0, .g = 0, .b = 0},
+        .mode                 = PPA_TRANS_MODE_BLOCKING,
+    };
+    return ppa_do_blend(fader, &op) == ESP_OK;
+}
+// At the start, once: the PPA's fade against the CPU's, how long and how alike
+static void fade_test(void) {
+    enum { W = 400, H = 240 };
+    uint16_t *in = plat_alloc(W * H * 2), *cpu = plat_alloc(W * H * 2), *ppa = plat_alloc(W * H * 2);
+    if (in == NULL || cpu == NULL || ppa == NULL) return;
+    for (int i = 0; i < W * H; i++) in[i] = (uint16_t)(i * 2654435761u >> 16);
+    const unsigned keep = 6 * 256 / 32;  // the dark of the end: 6 of 32
+    int64_t        t0   = esp_timer_get_time();
+    for (int i = 0; i < W * H; i++) cpu[i] = (uint16_t)(((in[i] & 0xF81F) * 6 >> 5 & 0xF81F) | ((in[i] & 0x07E0) * 6 >> 5 & 0x07E0));
+    int64_t    t1 = esp_timer_get_time();
+    const bool ok = plat_fade(ppa, in, W, H, keep);
+    int64_t    t2 = esp_timer_get_time();
+    int        dr = 0, dg = 0, db = 0;
+    for (int i = 0; ok && i < W * H; i++) {
+        const int r = abs((cpu[i] >> 11) - (ppa[i] >> 11)), g = abs((cpu[i] >> 5 & 63) - (ppa[i] >> 5 & 63)), b = abs((cpu[i] & 31) - (ppa[i] & 31));
+        dr = r > dr ? r : dr, dg = g > dg ? g : dg, db = b > db ? b : db;
+    }
+    ESP_LOGI(TAG, "fade: CPU %d us, PPA %s %d us; most apart: red %d, green %d, blue %d", (int)(t1 - t0), ok ? "" : "FAILED", (int)(t2 - t1), dr, dg, db);
+    heap_caps_free(in), heap_caps_free(cpu), heap_caps_free(ppa);
 }
 uint32_t plat_ms(void) {
     return (uint32_t)(esp_timer_get_time() / 1000);
@@ -343,6 +396,7 @@ void app_main(void) {
 
     lock = xSemaphoreCreateMutex();
     bsp_led_set_mode(false);
+    fade_test();
     demo_init(false);
     int64_t frame_us = 0, sound_us = 0, worst_us = 0;
 

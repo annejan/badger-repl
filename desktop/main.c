@@ -41,6 +41,10 @@ void plat_exit(void) {
     SDL_Event e = {.type = SDL_QUIT};
     SDL_PushEvent(&e);
 }
+bool plat_fade(uint16_t* to, const uint16_t* from, int w, int h, unsigned keep) {
+    (void)to, (void)from, (void)w, (void)h, (void)keep;
+    return false;
+}
 void plat_log(const char* text, size_t len) {
     fwrite(text, 1, len, stdout);
 }

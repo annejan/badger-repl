@@ -561,4 +561,9 @@ One bullet each: what, the source, "Badge: yes/no", "Belongs: <file>".
   same. Prove it with a hash of the world on the badge before and after, not only on the PC:
   newlib and the RV32 FMA give another world there (desktop d237d8cd, badge 7ae84c3d).
   Source: `src/history.c` `history_fill`, 2026-12-21. Badge: yes. Belongs: `references/unattended.md`.
+- The P4's PPA fades a picture: `ppa_do_blend` with the picture as background and an A4
+  foreground with one fixed alpha and a fixed black (`fg_fix_rgb_val`); its bytes do not count,
+  but the buffer must be there. 400 x 240 RGB565: PPA 2.8 ms, the CPU 5.5 ms, at most one step
+  apart in each colour. Buffers on 128 bytes; the driver syncs the caches itself. Source:
+  `plat_fade` in `main/main.c`, its test at the start. Badge: yes. Belongs: `references/conventions.md`.
 

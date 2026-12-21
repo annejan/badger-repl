@@ -18,4 +18,6 @@ void     plat_lock(void);  // one lock for everything the two threads share; not
 void     plat_unlock(void);
 void     plat_thread(void (*run)(void), size_t stack);  // MicroPython's
 bool     plat_tilt(int* lean);  // how far the right side hangs down, -8 to 8; false: nothing here can tell. Main thread
-void     plat_exit(void);  // exit(): soon, from the main thread; returns
+void     plat_exit(void);
+// to = from times keep/256, a picture of w by h in RGB565; false: do it yourself. The badge's PPA
+bool     plat_fade(uint16_t* to, const uint16_t* from, int w, int h, unsigned keep);  // exit(): soon, from the main thread; returns

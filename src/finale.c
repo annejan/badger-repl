@@ -66,7 +66,7 @@ static int      shake, gulp;
 static uint32_t dice = 2017;
 static uint16_t *back, *shot, *pic;  // what is behind them; what was on our screen; the picture to look at from nearby
 static uint16_t* dusk;               // back in the dark, as last made
-static uint32_t  dusk_k;             // how dark that is; 0: not made yet
+static uint32_t  dusk_k;             // how much of it is kept, plus one; 0: not made yet
 
 static float unit(void) {
     dice = dice * 1664525u + 1013904223u;
@@ -726,10 +726,13 @@ static void picture(uint16_t* px) {
     if (night == 0) {
         memcpy(px, back, SCREEN_W * SCREEN_H * 2);
     } else {
-        const uint32_t k = (uint32_t)(32 * day);
-        if (k != dusk_k) {  // at the end the night stands still: the same each picture
-            for (int i = 0; i < SCREEN_W * SCREEN_H; i++) dusk[i] = (uint16_t)(((back[i] & 0xF81F) * k >> 5 & 0xF81F) | ((back[i] & 0x07E0) * k >> 5 & 0x07E0));
-            dusk_k = k;
+        const uint32_t keep = (uint32_t)(256 * day);
+        if (keep + 1 != dusk_k) {  // at the end the night stands still: the same each picture
+            if (!plat_fade(dusk, back, SCREEN_W, SCREEN_H, keep)) {  // the badge's PPA does it while we wait; else 32 steps here
+                const uint32_t k = keep >> 3;
+                for (int i = 0; i < SCREEN_W * SCREEN_H; i++) dusk[i] = (uint16_t)(((back[i] & 0xF81F) * k >> 5 & 0xF81F) | ((back[i] & 0x07E0) * k >> 5 & 0x07E0));
+            }
+            dusk_k = keep + 1;
         }
         memcpy(px, dusk, SCREEN_W * SCREEN_H * 2);
     }

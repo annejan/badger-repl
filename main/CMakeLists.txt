@@ -18,6 +18,7 @@ idf_component_register(
 		${mp}
 	PRIV_REQUIRES
 		esp_app_format
+		esp_driver_ppa
 		esp_driver_gpio
 		esp_driver_uart
 		esp_timer
