@@ -16,6 +16,7 @@
 
 const mp_obj_type_t badger_type;
 static const mp_obj_base_t the_badger = {&badger_type};
+extern const mp_obj_module_t badger_module;
 
 static int number(mp_obj_t o) {  // what does not fit becomes the largest that does
     const mp_int_t n = mp_obj_get_int(o);
@@ -44,8 +45,56 @@ static void badger_print(const mp_print_t* print, mp_obj_t self, mp_print_kind_t
     plat_unlock();
     mp_print_str(print, "badger");
 }
+
+// ---- badger.think = f, or b.think: f(b) runs when he wonders what to do
+// (badger_minded() in src/badger.c), between lines (repl.c). What it tells him he
+// does. An error: he is puzzled, and has his own brain again. None or del: the same
+MP_REGISTER_ROOT_POINTER(mp_obj_t badger_brain);
+
+static bool brain(qstr name, mp_obj_t* dest) {  // think: true when it was that
+    if (name != MP_QSTR_think) return false;
+    if (dest[0] == MP_OBJ_NULL) {
+        dest[0] = MP_STATE_VM(badger_brain) != MP_OBJ_NULL ? MP_STATE_VM(badger_brain) : mp_const_none;
+        return true;
+    }
+    mp_obj_t f = dest[1] == mp_const_none ? MP_OBJ_NULL : dest[1];
+    if (f != MP_OBJ_NULL && !mp_obj_is_callable(f)) mp_raise_TypeError(MP_ERROR_TEXT("badger.think = a function that takes him, or None"));
+    MP_STATE_VM(badger_brain) = f;
+    plat_lock();
+    badger_minded(f != MP_OBJ_NULL);
+    plat_unlock();
+    dest[0] = MP_OBJ_NULL;
+    return true;
+}
+void modbadger_reset(void) {  // repl.c: a new Python
+    MP_STATE_VM(badger_brain) = MP_OBJ_NULL;
+    mp_store_global(MP_QSTR_badger, MP_OBJ_FROM_PTR(&badger_module));  // without an import
+}
+void modbadger_think(void) {  // repl.c, between lines
+    const mp_obj_t f = MP_STATE_VM(badger_brain);
+    if (f == MP_OBJ_NULL) return;
+    plat_lock();
+    const bool now = badger_wonders();
+    plat_unlock();
+    if (!now) return;
+    nlr_buf_t nlr;
+    repl_think();
+    if (nlr_push(&nlr) == 0) {
+        mp_call_function_1(f, MP_OBJ_FROM_PTR(&the_badger));
+        nlr_pop();
+        return;
+    }
+    repl_fumble(MP_OBJ_FROM_PTR(nlr.ret_val), "badger.think");
+    MP_STATE_VM(badger_brain) = MP_OBJ_NULL;
+    plat_lock();
+    badger_minded(false);
+    badger_puzzled();
+    plat_unlock();
+}
+
 static void badger_attr(mp_obj_t self, qstr name, mp_obj_t* dest) {
     (void)self;
+    if (brain(name, dest)) return;
     if (dest[0] != MP_OBJ_NULL) return;  // only to read
     if (name != MP_QSTR_x && name != MP_QSTR_y) {
         dest[1] = MP_OBJ_SENTINEL;  // a method
@@ -63,7 +112,7 @@ static int pixels(mp_obj_t o) {
 static void go(int dir, size_t n, const mp_obj_t* a) {
     const int px = n > 1 ? pixels(a[1]) : -1;
     plat_lock();
-    badger_walk(dir, px);
+    if (!repl_thinks() || !badger_doing(false, dir)) badger_walk(dir, px);  // a brain says it again and again
     plat_unlock();
 }
 static mp_obj_t badger_left(size_t n, const mp_obj_t* a) {  // left([px])
@@ -92,7 +141,7 @@ static mp_obj_t badger_dig_(size_t n, const mp_obj_t* a) {  // dig(['left' or 'r
         if (dir == 0 && strcmp(to, "down") != 0) mp_raise_ValueError(MP_ERROR_TEXT("dig('left'), dig('right') or dig()"));
     }
     plat_lock();
-    badger_dig(dir, px);
+    if (!repl_thinks() || !badger_doing(true, dir)) badger_dig(dir, px);
     plat_unlock();
     return mp_const_none;
 }
@@ -176,3 +225,9 @@ static const mp_rom_map_elem_t badger_globals_table[] = {
 static MP_DEFINE_CONST_DICT(badger_globals, badger_globals_table);
 const mp_obj_module_t badger_module = {.base = {&mp_type_module}, .globals = (mp_obj_dict_t*)&badger_globals};
 MP_REGISTER_MODULE(MP_QSTR_badger, badger_module);
+void badger_module_attr(mp_obj_t self, qstr name, mp_obj_t* dest);  // MicroPython's own table knows it
+void badger_module_attr(mp_obj_t self, qstr name, mp_obj_t* dest) {  // badger.think
+    (void)self;
+    brain(name, dest);
+}
+MP_REGISTER_MODULE_DELEGATION(badger_module, badger_module_attr);

@@ -14,6 +14,13 @@ void repl_interrupt(void);          // Ctrl-C
 void repl_reset(void);              // a new Python; everything that was made is gone
 void repl_pending(void);            // in a loop of C that waits: throws at Ctrl-C
 void repl_vm_hook(void);
+bool repl_owes(void);               // the world asked badger.think or a critter, and waits for it; without the lock
+
+// For badger.think and the critters, from Python's thread
+bool repl_thinks(void);             // one of them runs now
+void repl_think(void);              // one starts: the clock for "too long"
+// It raised, or ran too long: print it. exc is an mp_obj_t
+void repl_fumble(void* exc, const char* who);
 
 // What the snake ate does not work any more, until the snake is gone. With the lock
 void repl_break(const char* word);  // a word that is no function of ours: nothing happens

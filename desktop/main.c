@@ -5,7 +5,8 @@
 // ./badger | --shot SECONDS out.ppm [SECONDS out.ppm ...] | --bench | --wav SECONDS out.raw
 // ./badger --run lines.txt SECONDS out.ppm ...: no film, but the lines of that
 // file, each typed at once; "#wait SECONDS" lets the world run. Then as --shot,
-// or --wav SECONDS out.raw: the sound from the first line on
+// or --wav SECONDS out.raw: the sound from the first line on, or --video SECONDS
+// pictures sound: both, as --video, for tools/video.sh
 // ./badger --scene "hotel" [SECONDS out.ppm ...]: as the badge's scene.txt, one loop: the
 // pictures before FROM are not drawn. With shots, those; else each second's time a picture.
 // --scene "hotel" --video v.raw a.raw: from FROM on, every other picture and the sound, as --video.
@@ -69,11 +70,13 @@ void plat_thread(void (*run)(void), size_t stack) {
     SDL_CreateThreadWithStackSize(thread, "python", stack < 256 * 1024 ? 256 * 1024 : stack, NULL);
 }
 
-static FILE* raw;
+static FILE *raw, *pictures;
 static void  one(void) {  // a picture and its sound
+    static unsigned n;
     demo_frame(fb);
     sound_mix(sound, RATE / FPS, RATE);
     if (raw != NULL) fwrite(sound, 4, RATE / FPS, raw);
+    if (pictures != NULL && n++ % 2 == 0) fwrite(fb, sizeof(fb), 1, pictures);
 }
 static void shot(const char* name) {
     FILE* f = fopen(name, "wb");
@@ -94,8 +97,9 @@ int main(int argc, char** argv) {
         FILE* f = fopen(argv[2], "r");
         char  line[256];
         if (f == NULL) return 1;
-        const bool wav = argc > 5 && strcmp(argv[3], "--wav") == 0;
+        const bool wav = argc > 5 && strcmp(argv[3], "--wav") == 0, video = argc > 6 && strcmp(argv[3], "--video") == 0;
         if (wav && (raw = fopen(argv[5], "wb")) == NULL) return 1;
+        if (video && ((pictures = fopen(argv[5], "wb")) == NULL || (raw = fopen(argv[6], "wb")) == NULL)) return 1;
         demo_frame(fb);
         demo_key(KEY_BACKSPACE);  // ends the film
         while (fgets(line, sizeof(line), f) != NULL) {
@@ -108,9 +112,9 @@ int main(int argc, char** argv) {
             for (; n > 0; n--) one();
         }
         fclose(f);
-        if (wav) {
+        if (wav || video) {
             for (int n = 0; n < atof(argv[4]) * FPS; n++) one();
-            return fclose(raw);
+            return fclose(raw) | (video ? fclose(pictures) : 0);
         }
         argv++, argc--;
         what = "--shot";

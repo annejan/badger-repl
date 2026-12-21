@@ -1695,7 +1695,7 @@ PLAT_HOT static void entrance_lines(const cam_t* c, const uint16_t colour[H_KIND
             thin(x0, y0, (int)b.x, (int)b.y, ink);
             if (r > 0 || v.k < 0.8f || (p->luck & 3) != 1 || p->kind >= H_TREE) continue;
             // it burns: neon goes up from it, as far as it is
-            static const uint16_t flame[4] = {0xFFB0, 0xFC86, 0xE92D, 0x6930};
+            static const uint16_t flame[4] = {0xF6DF, 0xD39F, 0x915B, 0x48CE};  // purple: the human, 2026-12-22
             const int age = (int)((tick + p->luck * 7u + (unsigned)p->x0) % 40), fy = y0 - age, fx = x0 + (int)((tick >> 2) * (p->luck | 1u) >> 3 & 3) - 1;
             if (order > lit || fy <= v.y0 || fx <= v.x0 || fx >= v.x1 || fy >= v.y1 - 1) continue;
             if (zl.on && !(x0 >= v.x0 && x0 < v.x1 && y0 >= v.y0 && y0 < v.y1 && zsees(x0, y0, (int)zl.a))) continue;  // from where we see it

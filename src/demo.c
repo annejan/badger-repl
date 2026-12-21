@@ -11,6 +11,8 @@
 
 #include "badger.h"
 #include "cave.h"
+#include "critter.h"
+#include "fault.h"
 #include "finale.h"
 #include "fun.h"
 #include "plat.h"
@@ -93,6 +95,7 @@ static int      at, letter, rest, idle, waited, calm;
 static int      goal, camera16;  // the camera, in sixteenths of a row
 static unsigned frame;
 static bool     somebody;        // typed, since the film began
+static bool     hers;            // the last line was hers: its error stays words (fault.c is for people)
 static bool     comes;           // she is on her way to the prompt, or there
 static bool     follows;         // the sand, how the badge is held
 static int      pecked, pause;   // her own line: so many letters are there; frames to the next one
@@ -164,6 +167,7 @@ int demo_camera(void) {
 }
 void demo_key(int key) {
     plat_lock();
+    hers = false;
     if (ride_key(key)) {  // an arrow steers, and the prompt never sees it
         plat_unlock();
         return;
@@ -191,6 +195,9 @@ void demo_key(int key) {
 }
 bool demo_film(void) {
     return playing;
+}
+bool demo_hers(void) {
+    return hers;
 }
 bool demo_ready(void) {
     plat_lock();
@@ -223,7 +230,7 @@ static void she_types(void) {
         return;
     }
     snake_wait();
-    pecked = 0, comes = false, pause = 30 * FPS, n++;
+    hers = true, pecked = 0, comes = false, pause = 30 * FPS, n++;
 }
 // After a ride: the score, as Python says it
 static bool ride_types(void) {
@@ -302,7 +309,7 @@ static void tilt_step(void) {
     grains_lean((smooth + (smooth < 0 ? -32 : 32)) / 64);
 }
 void demo_frame(uint16_t* screen) {
-    while (headless && repl_busy() && !play_on()) plat_sleep_ms(1);
+    while (headless && (repl_busy() || repl_owes()) && !play_on()) plat_sleep_ms(1);
     plat_lock();
     frame++;
     film_step();
@@ -333,7 +340,9 @@ void demo_frame(uint16_t* screen) {
     if (!wake_dark()) {
         grains_step(camera);
         cave_step(camera);
+        fault_step();
         badger_step();
+        critters_step();
         snake_step();
         fun_step(camera);
         show_step();
@@ -354,9 +363,11 @@ void demo_frame(uint16_t* screen) {
     } else {
         const int shaken = camera + snake_tremble(), seen = shaken > WORLD_H - SCREEN_H ? camera : shaken;
         grains_draw(screen, seen);
+        fault_draw(screen, seen);
         cave_badge(screen, seen);
         wake_draw(screen, seen);
         badger_draw(screen, seen);
+        critters_draw(screen, seen);
         show_draw(screen, seen);
         term_draw(screen);
         score_draw(screen);

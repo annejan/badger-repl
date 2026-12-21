@@ -40,3 +40,10 @@ void badger_dance(int bpm);                          // there is music for him: 
 void badger_cheer(void);                             // both paws up. Each frame, as long as it lasts
 bool badger_dances(void);
 void badger_bonk(int high);                          // something hits him (below 256), or he starts (above)
+
+// A brain from Python, badger.think: he asks it now and then what to do
+void badger_minded(bool on);                         // there is one, or no more
+bool badger_asks(void);                              // he wants to know it now
+bool badger_wonders(void);                           // the same, and now he waits for the answer
+bool badger_doing(bool dig, int dir);                // he does that already: walk or dig, -1 left, 1 right, 0 down
+void badger_puzzled(void);                           // it went wrong: "?" and a shrug

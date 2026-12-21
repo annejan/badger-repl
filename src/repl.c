@@ -7,7 +7,9 @@
 #include <string.h>
 
 #include "badger.h"
+#include "critter.h"
 #include "demo.h"
+#include "fault.h"
 #include "finale.h"
 #include "fun.h"
 #include "plat.h"
@@ -90,6 +92,8 @@ bool repl_busy(void) {
     return busy || reset;
 }
 static atomic_bool halt;  // Ctrl-C was pressed: Python's own thread throws, its exception belongs to it
+static atomic_bool thinking, slow;  // between lines: badger.think or a critter runs; it ran too long
+static uint32_t    since;
 static void heed(void) {
     if (atomic_load_explicit(&halt, memory_order_relaxed) && atomic_exchange(&halt, false)) mp_sched_keyboard_interrupt();
 }
@@ -98,6 +102,7 @@ void repl_pending(void) {
     mp_handle_pending(true);
 }
 void repl_interrupt(void) {
+    if (thinking) halt = true;  // his brain or a critter, between lines
     if (busy) {
         halt = true;
     } else if (term_ready()) {
@@ -111,14 +116,25 @@ void repl_reset(void) {
     reset = true;
 }
 // Now and then while Python runs: a loop without end must leave time for others
+#define THINK_MS 200  // for badger.think or a critter's step: longer is a loop without end
 void repl_vm_hook(void) {
     static unsigned n;
+    if (thinking && !slow && plat_ms() - since > THINK_MS) {
+        slow = true;
+        mp_sched_keyboard_interrupt();
+    }
     heed();
     if ((++n & 0x3fff) == 0) plat_sleep_ms(1);
 }
 
+static char   aside[512];  // what they print between lines: it goes above the line being typed
+static size_t aside_n;
 void mp_hal_stdout_tx_strn_cooked(const char* str, size_t len) {
     plat_log(str, len);
+    if (thinking) {
+        for (size_t i = 0; i < len && aside_n < sizeof(aside); i++) aside[aside_n++] = str[i];
+        return;
+    }
     plat_lock();
     term_write(str, len);
     plat_unlock();
@@ -131,6 +147,29 @@ void gc_collect(void) {
 void nlr_jump_fail(void* val) {
     (void)val;
     for (;;) plat_sleep_ms(1000);
+}
+
+// ---- Errors as physics (src/fault.c): 1/0 a black hole, too deep a pit, Ctrl-C
+// startles him, the rest falls down as its last line. Not in the film
+static char   last_line[TERM_W];
+static size_t last_n;
+static void   keep(void* data, const char* str, size_t len) {
+    (void)data;
+    for (size_t i = 0; i < len && last_n < sizeof(last_line); i++) last_line[last_n++] = str[i] == '\n' ? ' ' : str[i];
+}
+static void physics(mp_obj_t exc) {
+    const mp_obj_type_t* type  = mp_obj_get_type(exc);
+    const mp_print_t     print = {NULL, keep};
+    last_n                     = 0;
+    mp_obj_print_helper(&print, exc, PRINT_EXC);
+    plat_lock();
+    if (!demo_film() && !demo_hers()) {
+        if (mp_obj_is_subclass_fast(MP_OBJ_FROM_PTR(type), MP_OBJ_FROM_PTR(&mp_type_ZeroDivisionError))) fault_hole();
+        else if (mp_obj_is_subclass_fast(MP_OBJ_FROM_PTR(type), MP_OBJ_FROM_PTR(&mp_type_KeyboardInterrupt))) fault_startle();
+        else if (type == &mp_type_RuntimeError && last_n > 30 && memcmp(last_line + last_n - 14, "depth exceeded", 14) == 0) fault_pit();
+        else fault_letters(last_line, last_n);
+    }
+    plat_unlock();
 }
 
 static void run(void) {
@@ -147,8 +186,53 @@ static void run(void) {
         mp_handle_pending(false);
         sound_event(SOUND_ERROR);
         mp_obj_print_exception(&mp_plat_print, (mp_obj_t)nlr.ret_val);
+        physics((mp_obj_t)nlr.ret_val);
     }
 }
+// ---- Between lines: his brain (badger.think, modbadger.c) and the critters
+// (world.spawn, modworld.c), when the world asks for them. Ctrl-C and too long stop
+// them as an error; what they print goes above the line being typed
+void modbadger_think(void);
+void modworld_critters(void);
+void modbadger_reset(void);
+void modworld_reset(void);
+bool repl_thinks(void) {
+    return thinking;
+}
+void repl_think(void) {
+    since = plat_ms();
+}
+void repl_fumble(void* exc, const char* who) {
+    halt = false;
+    mp_handle_pending(false);
+    sound_event(SOUND_ERROR);
+    if (slow) mp_printf(&mp_plat_print, "%s: longer than %d ms, a loop without end?\n", who, THINK_MS);
+    else mp_obj_print_exception(&mp_plat_print, (mp_obj_t)exc);
+    slow = false;
+}
+static void between(void) {
+    plat_lock();
+    const bool due = badger_asks() || critters_asking();
+    plat_unlock();
+    if (!due) return;
+    aside_n  = 0;
+    thinking = true;
+    modbadger_think();
+    modworld_critters();
+    thinking = false;
+    halt = slow = false;
+    if (aside_n == 0) return;
+    plat_lock();
+    term_aside(aside, aside_n);
+    plat_unlock();
+}
+bool repl_owes(void) {
+    plat_lock();
+    const bool is = badger_asks() || critters_asking();
+    plat_unlock();
+    return is || thinking;
+}
+
 static mp_obj_t leave(size_t n, const mp_obj_t* a) {  // exit(1) too
     (void)n, (void)a;
     if (!asked) {
@@ -173,6 +257,8 @@ static void one_python(char* heap, void* top) {
     mp_store_global(MP_QSTR_quit, MP_OBJ_FROM_PTR(&leave_obj));
     mp_store_global(MP_QSTR_help, MP_OBJ_FROM_PTR(&help_obj));
     mp_store_global(MP_QSTR_Badger, MP_OBJ_FROM_PTR(&badger_type));
+    modbadger_reset();
+    modworld_reset();
     plat_lock();
     source[0] = '\0';
     repl_heal();
@@ -190,12 +276,16 @@ static void one_python(char* heap, void* top) {
     score_reset();
     sound_reset();
     fun_reset();
+    badger_minded(false);
+    critters_reset();
+    fault_reset();
     term_clear();
     term_prompt(false);
     reset = waiting = busy = false;
     plat_unlock();
     while (!reset) {
         if (!waiting) {
+            between();
             plat_sleep_ms(2);
             continue;
         }

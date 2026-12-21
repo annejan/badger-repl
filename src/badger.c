@@ -470,6 +470,36 @@ void badger_hat(bool on) {
     hat_on = on;
 }
 
+// ---- a brain from Python (badger.think in src/py/modbadger.c): when it is asked.
+// When he rests, soon; else once a second, so that an order has time to happen
+static bool     minded, asks;
+static unsigned asked_at;
+void badger_minded(bool on) {
+    minded = on, asks = false, asked_at = tick;
+}
+static void wonder(void) {
+    if (minded && !asks && tick - asked_at >= (badger_resting() ? 20u : 60u)) asks = true;
+}
+bool badger_asks(void) {
+    return asks && here;
+}
+bool badger_wonders(void) {
+    const bool was = asks && here;
+    if (was) asks = false, asked_at = tick;
+    return was;
+}
+bool badger_doing(bool dig, int dir) {
+    if (!here) return false;
+    if (dig && dir == 0) return want == DIG_DOWN;
+    return want == (dig ? DIG_SIDE : GO) && want_dir == dir;
+}
+void badger_puzzled(void) {
+    if (!here) return;
+    badger_say("?", 1);
+    squash = 216, squash_v = 0;  // a shrug
+    if (act == IDLE) set_mood(LOOK, 90);
+}
+
 // ---- moving
 
 // One pixel to the side. Climbs; pushes sand. False: something is in the way
@@ -973,6 +1003,7 @@ void badger_step(void) {
     g = grains_gravity_now();
     bits_step();
     if (!here) return;
+    wonder();
     if (said_n > 0 && ++said_t > 180 + said_n * 2) said_n = 0;
     t++;
     if (g != 0 && g != s) {  // his box stays where it is, his feet go to the other end

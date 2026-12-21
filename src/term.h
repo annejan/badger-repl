@@ -16,6 +16,9 @@
 void term_clear(void);
 void term_write(const char* text, size_t len);  // what Python prints
 void term_prompt(bool more);                    // ">>> " or "... "
+// What Python printed while somebody types (badger.think, a critter): above the
+// line being typed, which comes again under it
+void term_aside(const char* text, size_t len);
 void term_key(int key);                         // edits the line; Enter hands it to repl_run()
 bool term_ready(void);                          // a prompt is there
 const char* term_line(void);                    // what is typed so far

@@ -3,6 +3,10 @@
 //
 // >>> import world: what one can type about the ground
 
+#include <string.h>
+
+#include "badger.h"
+#include "critter.h"
 #include "demo.h"
 #include "finale.h"
 #include "history.h"
@@ -178,6 +182,86 @@ static mp_obj_t world_ride(void) {  // on the hoverboard, with the arrows
 }
 static MP_DEFINE_CONST_FUN_OBJ_0(world_ride_obj, world_ride);
 
+// ---- spawn(generator[, x]): a critter in the ground (src/critter.c). Each step it
+// takes the generator's next: 'left', 'right', 'up', 'down', 'dig', 'jump', a kind
+// of grain (world.sand or 'sand') that it drops, (dx, dy), or None to wait. When it
+// ends: a puff. An error: it pops. Its number comes back
+MP_REGISTER_ROOT_POINTER(mp_obj_t world_critters[CRITTERS]);
+
+static mp_obj_t world_spawn(size_t n, const mp_obj_t* a) {
+    const mp_obj_t it = mp_getiter(a[0], NULL);
+    int            x  = n > 1 ? number(a[1]) : -1;
+    plat_lock();
+    if (x < 0) {
+        int y;
+        x = badger_where(&x, &y) ? x + (x < WORLD_W / 2 ? 30 : -30) : WORLD_W / 2;
+    }
+    const int i = critter_new(x);
+    let_go();
+    if (i < 0) mp_raise_msg_varg(&mp_type_RuntimeError, MP_ERROR_TEXT("%d critters are enough"), CRITTERS);
+    MP_STATE_VM(world_critters)[i] = it;
+    return MP_OBJ_NEW_SMALL_INT(i);
+}
+static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(world_spawn_obj, 1, 2, world_spawn);
+
+static const char* const doing[] = {[DO_LEFT] = "left", [DO_RIGHT] = "right", [DO_UP] = "up", [DO_DOWN] = "down", [DO_DIG] = "dig", [DO_JUMP] = "jump"};
+static const char* const kinds[G_KINDS] = {"air", "dirt", "sand", "water", "stone", "fire", "wood", "bone", "letter", "neon", "crystal"};
+// What it said, as a step: what, a, b
+static void heard(mp_obj_t said, int* step) {
+    step[0] = DO_NOTHING;
+    if (said == mp_const_none) return;
+    if (mp_obj_is_int(said)) {
+        step[0] = DO_DROP, step[1] = kind(said);
+        return;
+    }
+    if (mp_obj_is_str(said)) {
+        const char* s = mp_obj_str_get_str(said);
+        for (int i = DO_LEFT; i <= DO_JUMP; i++)
+            if (strcmp(s, doing[i]) == 0) step[0] = i;
+        for (int k = 1; k < G_KINDS; k++)
+            if (strcmp(s, kinds[k]) == 0) step[0] = DO_DROP, step[1] = k;
+        if (step[0] != DO_NOTHING) return;
+    } else if (mp_obj_is_type(said, &mp_type_tuple)) {
+        size_t    len;
+        mp_obj_t* to;
+        mp_obj_tuple_get(said, &len, &to);
+        if (len == 2) {
+            step[0] = DO_MOVE, step[1] = number(to[0]), step[2] = number(to[1]);
+            return;
+        }
+    }
+    mp_raise_ValueError(MP_ERROR_TEXT("'left', 'right', 'up', 'down', 'dig', 'jump', a grain, (dx, dy) or None"));
+}
+void modworld_reset(void) {  // repl.c: a new Python
+    for (int i = 0; i < CRITTERS; i++) MP_STATE_VM(world_critters)[i] = MP_OBJ_NULL;
+}
+void modworld_critters(void) {  // repl.c, between lines
+    for (int i = 0; i < CRITTERS; i++) {
+        const mp_obj_t it = MP_STATE_VM(world_critters)[i];
+        if (it == MP_OBJ_NULL) continue;
+        plat_lock();
+        const bool now = critter_asks(i);
+        plat_unlock();
+        if (!now) continue;
+        int       step[3] = {DO_NOTHING, 0, 0};
+        nlr_buf_t nlr;
+        repl_think();
+        if (nlr_push(&nlr) == 0) {
+            const mp_obj_t said = mp_iternext(it);
+            if (said == MP_OBJ_STOP_ITERATION) step[0] = DO_END;
+            else heard(said, step);
+            nlr_pop();
+        } else {
+            repl_fumble(MP_OBJ_FROM_PTR(nlr.ret_val), "world.spawn");
+            step[0] = DO_POP;
+        }
+        if (step[0] == DO_END || step[0] == DO_POP) MP_STATE_VM(world_critters)[i] = MP_OBJ_NULL;
+        plat_lock();
+        critter_do(i, step[0], step[1], step[2]);
+        plat_unlock();
+    }
+}
+
 // world.score and world.best are not in the table: they change
 void world_attr(mp_obj_t self, qstr name, mp_obj_t* dest);  // MicroPython's own table knows it
 void world_attr(mp_obj_t self, qstr name, mp_obj_t* dest) {
@@ -218,6 +302,7 @@ static const mp_rom_map_elem_t world_globals_table[] = {
     {MP_ROM_QSTR(MP_QSTR_tilt), MP_ROM_PTR(&world_tilt_obj)},
     {MP_ROM_QSTR(MP_QSTR_the_end), MP_ROM_PTR(&world_the_end_obj)},
     {MP_ROM_QSTR(MP_QSTR_ride), MP_ROM_PTR(&world_ride_obj)},
+    {MP_ROM_QSTR(MP_QSTR_spawn), MP_ROM_PTR(&world_spawn_obj)},
     {MP_ROM_QSTR(MP_QSTR_neon), MP_ROM_INT(G_NEON)},
     {MP_ROM_QSTR(MP_QSTR_W), MP_ROM_INT(WORLD_W)},
     {MP_ROM_QSTR(MP_QSTR_H), MP_ROM_INT(WORLD_H)},

@@ -26,6 +26,7 @@ void demo_tilt(bool follow);               // the sand follows how the badge is 
 bool demo_ready(void);                     // the prompt waits for a line
 void demo_look(int y);                     // the camera's goal: the world's row at the top of the screen; with the lock
 bool demo_film(void);                      // the film types; with the lock
+bool demo_hers(void);                      // the snake typed the last line; with the lock
 int  demo_camera(void);                    // that row now; with the lock
 
 // A test of one stretch of the film (the badge: /sd/badger/scene.txt; the desktop: --scene). The text:

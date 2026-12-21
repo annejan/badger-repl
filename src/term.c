@@ -116,6 +116,28 @@ static void recall(int way) {
     length = at = (int)strlen(line);
     show(before);
 }
+void term_aside(const char* text, size_t len) {
+    if (!ready) {
+        term_write(text, len);
+        return;
+    }
+    char      was[LINE_MAX + 1];
+    const int cursor = at;
+    const bool more  = first_row >= 0 && first_col == 4 && memcmp(cell[first_row], "... ", 4) == 0;
+    strcpy(was, line);
+    if (length == 0 && first_row >= 0) {  // over the empty prompt
+        memset(cell[first_row], ' ', (size_t)first_col);
+        row = first_row, col = 0;
+    } else {
+        show(length);  // to its end
+        newline();
+    }
+    term_write(text, len);
+    term_prompt(more);
+    strcpy(line, was);
+    length = (int)strlen(line), at = cursor;
+    show(0);
+}
 void term_key(int key) {
     quiet = 0;
     if (!ready) return;

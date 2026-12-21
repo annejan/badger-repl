@@ -581,6 +581,7 @@ Now here too: `src/demo.c` (the film, the camera), `term.c` (the prompt),
 `sound.c` and `song.c`, `src/py/mod*.c`. The film with its sound as an mp4 for a phone: `tools/video.sh SECONDS out.mp4`.
 Test without hands: `desktop/badger --run
 lines.txt`, or a line with `!` before it on the badge's USB console.
+`src/critter.c`, `src/fault.c`: see "What only Python can do".
 
 ## State, 2026-12-20, in the night
 
@@ -676,6 +677,82 @@ lines.txt`, or a line with `!` before it on the badge's USB console.
 - Scouts' reports for later: `ref/scout/` (not in git): MCH2022 with its FPGA,
   SHA2017, and 32 ideas for more fun. **Trap**: the MCH2022 and the Tanmatsu have
   the same USB id 16d0:0f9a; unplug the Tanmatsu before using the MCH tools.
+
+## What only Python can do (2026-12-21)
+
+The human wants "weird things that only Python can do, live", typed at the prompt after the
+film, and chose these three ("gaan met die bananen"). Desktop only so far: not yet run on the
+badge. The film does not use them, and its pictures are the same to the byte (20, 60, 100, 140,
+160, 200 s against HEAD 48735de).
+
+**1. His brain.** `badger.think = lambda b: b.dig() if b.y < 150 else b.jump()`, or a `def` that
+takes him; `b.think = ...` works too. `badger` is there without an import (the module; the
+function gets the badger). From then on he asks it what to do: when he rests, after a third of
+a second; else once a second, so that an order has time to happen. An order that he follows
+already (`dig()` while he digs) is not heard, or he would start again each time. An error in
+it: he says "?" with a shrug, the error is printed, and he has his own brain again.
+`badger.think = None` or `del badger.think` gives it back too. `src/badger.c` says when
+(`badger_minded`, `badger_wonders`), `src/py/modbadger.c` calls it.
+
+**2. Critters.** A generator lives in the ground:
+
+    def mole():
+        while True:
+            yield 'dig'; yield 'left'
+
+    world.spawn(mole())        # or world.spawn(mole(), x); gives its number
+
+Ten steps a second it takes the next value: `'left'`, `'right'`, `'up'`, `'down'` (2 pixels,
+through earth, sand, wood and letters, not through stone, bone, crystal or neon), `'dig'` (down,
+wider; along what is hard), `'jump'`, a grain (`'water'` or `world.water`: it drops a little of
+it behind it), `(dx, dy)` (up to 6 pixels), or `None` (it waits). In the open it falls. When the
+generator ends: a grey puff. An error: it pops, in pieces, and the error is printed. At most 12,
+each in its own colour (`src/critter.c`, `world.spawn` in `src/py/modworld.c`). Any iterable
+works: `world.spawn(['left'] * 20)`.
+
+**How 1 and 2 run.** MicroPython has one thread, on the other core. The world (C, the render
+loop) only says "I want an answer" (`badger_asks()`, `critter_asks()`) and goes on; whoever
+has none yet waits, the picture never does. Python's thread answers between lines, when no
+line of the prompt runs (`between()` in `src/repl.c`), and the answer goes in through the
+same functions as the prompt's. While a line runs they wait. Each call has 200 ms: longer is
+stopped as by Ctrl-C ("badger.think: longer than 200 ms, a loop without end?"), so
+`while True: pass` in a brain costs Python 200 ms once and the picture nothing. Ctrl-C stops
+them too. What they print goes above the line being typed, and that line comes again under it
+(`term_aside()`). Headless (`--run`, `--shot`) each picture waits for the answers
+(`repl_owes()`): the tests give the same pictures each time.
+
+**3. Errors as physics** (`src/fault.c`), only when the film does not type:
+
+- `1/0` (ZeroDivisionError): a black hole beside him, 7 s. It pulls the grains round and in
+  (2000 tries a picture within 48 pixels) and eats what reaches its middle; fossils hold.
+- Too deep a recursion (MicroPython has no RecursionError: a RuntimeError "maximum recursion
+  depth exceeded"): a pit on his other side, levels each narrower; the next one digs a pit in
+  the bottom of the pit. `def deeper(n): return deeper(n + 1)`, then `deeper(0)`.
+- KeyboardInterrupt (Ctrl-C while a line runs, or `raise KeyboardInterrupt`): he starts and jumps.
+- All others, `NameError: the snake ate 'say'` too: the last line of the traceback falls from
+  the top of the screen as letter grains, over him (into his hole).
+- She types `1/0` when nobody types (`she_types()` in `demo.c`, only after a human). Her
+  errors stay words: no black hole, no falling letters (`demo_hers()`; the human, 2026-12-21:
+  "denk niet dat het in de flow past").
+
+Desktop, the new parts of a picture: 0.04 ms on average, 0.2 ms at most (with a black hole).
+To try: `desktop/badger --run lines.txt` with the lines below, or
+`RUN=lines.txt tools/video.sh 2 out.mp4` (new: `--run FILE --video SECONDS PICTURES SOUND`).
+
+    import world
+    world.hotel()
+    world.let_go()
+    #wait 3
+    world.years()
+    b = Badger()
+    #wait 3
+    badger.think = lambda b: b.dig() if b.y < 150 else b.jump()
+    #wait 6
+    badger.think = lambda b: b.fly()
+    ...
+    1/0
+
+Not yet: the badge (frame times, the real Ctrl-C during a brain), the human's eye.
 
 ## Rules from the other projects
 
@@ -805,6 +882,20 @@ One bullet each: what, the source, "Badge: yes/no", "Belongs: <file>".
   but the buffer must be there. 400 x 240 RGB565: PPA 2.8 ms, the CPU 5.5 ms, at most one step
   apart in each colour. Buffers on 128 bytes; the driver syncs the caches itself. Source:
   `plat_fade` in `main/main.c`, its test at the start. Badge: yes. Belongs: `references/conventions.md`.
+
+- User Python that steers a world in C on another thread (a brain, a generator): let the world
+  only raise a flag "I want an answer" and go on; the Python thread answers between lines and
+  hands the answer in through the same calls as the prompt. A time limit in the VM hook
+  (`mp_sched_keyboard_interrupt()` after 200 ms, with a flag to tell it from Ctrl-C) makes
+  `while True: pass` harmless. Headless, let each picture wait for the open answers: the tests
+  stay the same to the byte. Source: `between()` in `src/repl.c`, `src/critter.c`. Badge: no.
+  Belongs: `references/conventions.md`.
+- MicroPython: `module.name = x` on a built-in module (its globals in ROM) goes to
+  `MP_REGISTER_MODULE_DELEGATION`'s function, also for a store and a del (`dest[0]` is
+  `MP_OBJ_SENTINEL`, `dest[1]` the value or NULL). A Python object that C keeps (a function, a
+  generator) needs `MP_REGISTER_ROOT_POINTER`, or the GC frees it. There is no RecursionError:
+  it is a RuntimeError "maximum recursion depth exceeded". Source: `src/py/modbadger.c`,
+  `src/py/modworld.c`, `src/repl.c`. Badge: no. Belongs: toolchain.md.
 
 - Ordering whole objects far to near fails as soon as two solids stand in each other or one is
   not convex; back-face culling is no hidden-surface test for an L. A depth buffer for the dark
