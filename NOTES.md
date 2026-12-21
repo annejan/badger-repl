@@ -386,7 +386,10 @@ lines.txt`, or a line with `!` before it on the badge's USB console.
   song 3 8.2. 110 KB internal RAM free; 4 pages of AppFS left on this badge.
 - The profiler writes only when `/sd/badger/profile.txt` is there: it made gaps in the sound.
   The file may hold the second to start at; it runs 5 s (`main/main.c`).
-- Weak: `world.years()` still holds one picture for 50 ms, with a small gap in the sound.
+- `world.years()` was 13 parts of up to 51 ms under the lock: up to three pictures lost. Now
+  91 steps of 0 to 9 ms on the badge (2026-12-21); the world is the same to the byte (a hash
+  of it on the badge, `7ae84c3d` before and after). The end's last zoom (part IN of
+  `src/finale.c`) was about 100 pictures of 14 to 20.7 ms; now 24 of 14.0 to 16.2.
 
 ### Questions about the new parts
 
@@ -550,4 +553,12 @@ One bullet each: what, the source, "Badge: yes/no", "Belongs: <file>".
   the heaviest scene) gains nothing from it; arithmetic on runs of neighbouring pixels
   does. Source: the tunnel's profile, 2026-12-21. Badge: yes (profile). Belongs:
   `references/conventions.md`.
+- To find a hitch, log every frame over 14 ms and the time of each piece of work done under
+  the shared lock: the profiler (100 samples a second) does not see one late picture. Here
+  the hitch "at the start of the film" was the end's last zoom, and the resets cost 3 ms.
+  Source: this project, 2026-12-21. Badge: yes. Belongs: `port-game` `references/symptoms/6-slow.md`.
+- Work split into steps under a lock must keep the order of the dice: then the world stays the
+  same. Prove it with a hash of the world on the badge before and after, not only on the PC:
+  newlib and the RV32 FMA give another world there (desktop d237d8cd, badge 7ae84c3d).
+  Source: `src/history.c` `history_fill`, 2026-12-21. Badge: yes. Belongs: `references/unattended.md`.
 

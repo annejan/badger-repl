@@ -131,16 +131,50 @@ static void tiny(int tone, const char* t, int x, int y) {
     }
 }
 
+// floorf() for what fits in an int, the same to the bit; newlib's is a call
+static inline int ifloor(float f) {
+    const int i = (int)f;
+    return (float)i > f ? i - 1 : i;
+}
+// The waves in the wear are the same for every fossil: each spot is worked out
+// once, the first time a fossil lies on it. INT8_MIN: not yet
+#define WAVE 77  // the largest r in lay(): sha(), 111 by 100
+static int8_t (*wave)[2 * WAVE + 1];
+static int ripple(int i, int j) {
+    const float fi = (float)i, fj = (float)j;
+    if (i < -WAVE || j < -WAVE || i > WAVE || j > WAVE) return (int)(16 * sinf(fi * 0.21f + fj * 0.13f) * sinf(fj * 0.17f - fi * 0.09f));
+    if (wave == NULL) wave = plat_alloc(sizeof(*wave) * (2 * WAVE + 1)), memset(wave, INT8_MIN, sizeof(*wave) * (2 * WAVE + 1));
+    int8_t* at = &wave[j + WAVE][i + WAVE];
+    if (*at == INT8_MIN) *at = (int8_t)(int)(16 * sinf(fi * 0.21f + fj * 0.13f) * sinf(fj * 0.17f - fi * 0.09f));
+    return *at;
+}
+
 // Into the ground, its middle at x, y. Edges that face the light are lighter,
-// and time took a grain here and there
+// and time took a grain here and there. lay() says where and lays it at once;
+// in history_fill() lay_band() lays it later, a third at a time, so that the
+// picture goes on in between
+#define BANDS 3
+static struct {
+    int   w, h, x, y, r, worn;
+    float c, s;
+} job;
+static bool later;  // history_fill() lays it in steps
+static void lay_band(int band);
 static void lay(int w, int h, int x, int y, float turn, int worn) {
-    const float c = cosf(turn), s = sinf(turn);
-    const int   r = (int)(sqrtf((float)(w * w + h * h)) / 2) + 3;
+    job.w = w, job.h = h, job.x = x, job.y = y, job.worn = worn;
+    job.c = cosf(turn), job.s = sinf(turn);
+    job.r = (int)(sqrtf((float)(w * w + h * h)) / 2) + 3;
+    if (!later)
+        for (int b = 0; b < BANDS; b++) lay_band(b);
+}
+static void lay_band(int band) {
+    const int   w = job.w, h = job.h, x = job.x, y = job.y, r = job.r, worn = job.worn;
+    const float c = job.c, s = job.s;
 #define PLATE_AT(I, J) ((I) < 0 || (J) < 0 || (I) >= PLATE || (J) >= PLATE ? NOTHING : plate[J][I])
-    for (int j = -r; j <= r; j++)
+    for (int j = -r + band * (2 * r + 1) / BANDS; j < -r + (band + 1) * (2 * r + 1) / BANDS; j++)
         for (int i = -r; i <= r; i++) {
             const float fi = (float)i, fj = (float)j;
-            const int   u = (int)floorf(c * fi + s * fj + (float)w / 2 + 0.5f), v = (int)floorf(c * fj - s * fi + (float)h / 2 + 0.5f);
+            const int   u = ifloor(c * fi + s * fj + (float)w / 2 + 0.5f), v = ifloor(c * fj - s * fi + (float)h / 2 + 0.5f);
             const int   tone = PLATE_AT(u, v);
             if (tone == NOTHING) {  // its shadow in the earth
                 if ((PLATE_AT(u - 1, v - 1) != NOTHING || PLATE_AT(u - 2, v - 2) != NOTHING) && grains_at(x + i, y + j) != G_AIR && grains_at(x + i, y + j) != G_CRYSTAL) grains_put(G_BONE, 0, x + i, y + j);
@@ -149,13 +183,13 @@ static void lay(int w, int h, int x, int y, float turn, int worn) {
             int shade = tone >> 4, low = (tone & 15) == G_STONE ? 0 : shade < 8 ? 0 : shade & 12, top = (tone & 15) == G_STONE ? 15 : shade < 8 ? 7 : low + 3;
             if (PLATE_AT(u - 1, v - 1) == NOTHING) shade++;
             if (PLATE_AT(u + 1, v + 1) == NOTHING) shade--;
-            const int d = dice(100) + (int)(16 * sinf(fi * 0.21f + fj * 0.13f) * sinf(fj * 0.17f - fi * 0.09f)) + 8;
+            const int d = dice(100) + ripple(i, j) + 8;
             if (d < worn) shade -= 1 + (d & 1);
             else if (d > 112) shade++;
             if (d < worn - 14) continue;  // earth in it
             grains_put(tone & 15, shade < low ? low : shade > top ? top : shade, x + i, y + j);
         }
-    memset(plate, NOTHING, PLATE * PLATE);
+    if (band == BANDS - 1) memset(plate, NOTHING, PLATE * PLATE);
 }
 
 // ---- The badges ----
@@ -552,21 +586,40 @@ static void shell(int x, int y, float r, float turn) {
     lay(40, 40, x, y, 0, 12);
 }
 #ifndef OWN_GROUND
+// Each step a short while with the lock: the picture goes on in between. In the
+// order of the dice, so that the ground is always the same. A fossil takes F:
+// one to draw it, then BANDS to lay it
+#define F (1 + BANDS)
+enum {
+    DIRT, PEBBLES, Y2027 = PEBBLES + 3,  // for all years
+    Y2026, EGG, KONSOOL = EGG + F, Y2025 = KONSOOL + F, Y2024, TELEGRAPH, TABLET = TELEGRAPH + F, Y2023 = TABLET + F,
+    MCH, Y2022 = MCH + F, CAT, HEART = CAT + F, PANE = HEART + F, Y2020 = PANE + F,
+    MASK, SLAB = MASK + F, MATRIX = SLAB + F, PROTO = MATRIX + F, Y2019 = PROTO + F,
+    CAVE, Y2017 = CAVE + CAVE_PARTS, SHA, STEPS = SHA + F
+};
+static const uint8_t first[LAYERS] = {Y2027, Y2026, KONSOOL, Y2024, TABLET, MCH, CAT, MASK, CAVE};  // of each layer
+static void fossil(int part, int at, void (*draw)(int x, int y, float turn), int x, int y, float turn) {
+    if (part == at) later = true, draw(x, y, turn), later = false;
+    if (part > at && part <= at + BANDS) lay_band(part - at - 1);
+}
 bool history_fill(int back, int part) {
     if (plate == NULL) plate = plat_alloc(PLATE * PLATE);
     int n = 0;
     while (n < LAYERS && layers[n].year >= 2027 - back) n++;
-    if (n == 0 || part > n + CAVE_PARTS) return false;
+    const int last = n < LAYERS ? first[n] : STEPS;
+    if (n == 0 || part < 0 || part >= last) return false;
     const int end = layers[n].top;
-    if (part == 0) {
+    if (part == DIRT) {
         luck = 20170804;
+        memset(plate, NOTHING, PLATE * PLATE);  // Ctrl-C may have come halfway through a fossil
         grains_fill(G_DIRT, 0, GROUND, WORLD_W, end - GROUND);
-        for (int i = 0; i < 620; i++) {  // pebbles, more of them further down
+    }
+    if (part >= PEBBLES && part < Y2027)
+        for (int i = (part - PEBBLES) * 207; i < 620 && i < (part - PEBBLES + 1) * 207; i++) {  // pebbles, more of them further down
             const int y = GROUND + 12 + dice(WORLD_H - GROUND - 12), r = dice(12) == 0 ? 4 + dice(5) : 1 + dice(3), x = dice(WORLD_W);
             if (y + r < end && !shaft(x, r + 1) && dice(WORLD_H) < y + 300) boulder(x, y, r + dice(r + 1), r);
         }
-    }
-    if (part == 1) {
+    if (part == Y2027) {
         // 2027: nothing in it is a fossil yet
         clear("2027", 40, 116, 3), clear("HACKER", 246, 110, 2), clear("HOTEL", 254, 128, 2);
         grass();
@@ -578,55 +631,54 @@ bool history_fill(int back, int part) {
         carve("2027", 40, 116, 3, G_STONE);
         carve("HACKER", 246, 110, 2, G_BONE), carve("HOTEL", 254, 128, 2, G_BONE);
     }
-    if (part == 2) {
+    if (part == Y2026) {
         pocket(G_SAND, 162, 178, 33, 11, 95, 0.4f);
         name("2026", 24, 196, 3, G_STONE), name("BORNHACK", 12, 226, 2, G_BONE);
         pocket(G_AIR, 118, 260, 36, 8, 0, 0);
-        egg(306, 216, 0.16f);
     }
-    if (part == 3) {
-        konsool(86, 344, -0.09f);
+    fossil(part, EGG, egg, 306, 216, 0.16f);
+    fossil(part, KONSOOL, konsool, 86, 344, -0.09f);
+    if (part == Y2025) {
         name("2025", 254, 304, 3, G_STONE), name("TANMATSU", 250, 334, 2, G_BONE);
         pocket(G_WATER, 250, 378, 46, 13, 70, -0.12f);
     }
-    if (part == 4) {
+    if (part == Y2024) {
         name("2024", 26, 428, 3, G_STONE), name("HACKER", 26, 458, 2, G_BONE), name("HOTEL", 34, 476, 2, G_BONE);
         pocket(G_SAND, 157, 507, 39, 11, 90, 0.3f);
-        telegraph(308, 468, 0.1f);
     }
-    if (part == 5) {
-        tablet(92, 580, 0.05f);
+    fossil(part, TELEGRAPH, telegraph, 308, 468, 0.1f);
+    fossil(part, TABLET, tablet, 92, 580, 0.05f);
+    if (part == Y2023) {
         shell(156, 602, 9, 1.f), shell(356, 606, 6, 3.f);
         name("2023", 250, 546, 3, G_STONE), name("HACKER", 250, 576, 2, G_BONE), name("HOTEL", 258, 594, 2, G_BONE);
     }
-    if (part == 6) {
-        mch(304, 682, -0.03f);
+    fossil(part, MCH, mch, 304, 682, -0.03f);
+    if (part == Y2022) {
         name("2022", 30, 646, 3, G_STONE), name("MCH2022", 24, 676, 2, G_BONE);
         pocket(G_WATER, 150, 709, 45, 11, 75, 0.1f);
     }
-    if (part == 7) {
-        cat(44, 802, -0.05f), heart(128, 798, 0.05f), pane(357, 792, 0.04f);
+    fossil(part, CAT, cat, 44, 802, -0.05f);
+    fossil(part, HEART, heart, 128, 798, 0.05f);
+    fossil(part, PANE, pane, 357, 792, 0.04f);
+    if (part == Y2020) {
         name("2020", 224, 752, 3, G_STONE);
         name("HACKERHOTEL", 4, 864, 1, G_BONE), name("DISOBEY", 102, 850, 1, G_BONE), name("CAMPZONE", 318, 848, 1, G_BONE);
         pocket(G_SAND, 258, 814, 50, 20, 30, -0.2f);
         spine(242, 872, 128);
     }
-    if (part == 8) {
-        mask(56, 946, 0.04f), slab(146, 950, -0.05f), matrix(286, 942, 0), proto(344, 998, 0.05f);
+    fossil(part, MASK, mask, 56, 946, 0.04f);
+    fossil(part, SLAB, slab, 146, 950, -0.05f);
+    fossil(part, MATRIX, matrix, 286, 942, 0);
+    fossil(part, PROTO, proto, 344, 998, 0.05f);
+    if (part == Y2019) {
         name("2019", 236, 900, 3, G_STONE);
         name("DISOBEY", 26, 1004, 1, G_BONE), name("HACKER", 122, 1012, 1, G_BONE), name("HOTEL", 126, 1022, 1, G_BONE);
         name("CAMPZONE", 232, 968, 1, G_BONE), name("ETH0", 264, 1004, 1, G_BONE);
         pocket(G_SAND, 226, 1020, 24, 7, 100, -0.5f);
     }
-    if (n == LAYERS && part > 8) {  // 2017, in more parts: it is the last cave
-        if (part < 9 + CAVE_PARTS) {
-            cave_make(part - 9);
-            return true;
-        }
-        carve("2017", 22, 1124, 4, G_STONE), carve("SHA2017", 26, 1173, 2, G_BONE);
-        sha(305, 1121, 0.025f);
-        return false;
-    }
-    return part < n;
+    if (part >= CAVE && part < Y2017) cave_make(part - CAVE);  // 2017: it is the last cave
+    if (part == Y2017) carve("2017", 22, 1124, 4, G_STONE), carve("SHA2017", 26, 1173, 2, G_BONE);
+    fossil(part, SHA, sha, 305, 1121, 0.025f);
+    return part + 1 < last;
 }
 #endif

@@ -40,8 +40,12 @@ static uint32_t hash(int x, int y) {
     h = (h ^ h >> 13) * 1274126177u;
     return h ^ h >> 16;
 }
+static inline int ifloor(float f) {  // floorf() for what fits in an int, the same to the bit
+    const int i = (int)f;
+    return (float)i > f ? i - 1 : i;
+}
 static float noise(float x, float y) {  // 0 to 1
-    const int   i = (int)floorf(x), j = (int)floorf(y);
+    const int   i = ifloor(x), j = ifloor(y);
     const float u = x - (float)i, v = y - (float)j, a = u * u * (3 - 2 * u), b = v * v * (3 - 2 * v);
 #define KNOT(I, J) ((float)(hash(I, J) & 255) / 255)
     const float p = KNOT(i, j) + (KNOT(i + 1, j) - KNOT(i, j)) * a, q = KNOT(i, j + 1) + (KNOT(i + 1, j + 1) - KNOT(i, j + 1)) * a;
@@ -85,9 +89,10 @@ static const struct {
 #define CELL 4
 static uint8_t (*light)[WORLD_W / CELL + 2];
 
-static void light_make(void) {
-    if (light == NULL) light = plat_alloc(((WORLD_H - CAVE_TOP) / CELL + 2) * sizeof(*light));
-    for (int j = 0; j < (WORLD_H - CAVE_TOP) / CELL + 2; j++)
+#define LIGHT_ROWS ((WORLD_H - CAVE_TOP) / CELL + 2)
+static void light_make(int half) {  // the top half, then the bottom one: each a short while
+    if (light == NULL) light = plat_alloc(LIGHT_ROWS * sizeof(*light));
+    for (int j = half * LIGHT_ROWS / 2; j < (half + 1) * LIGHT_ROWS / 2; j++)
         for (int i = 0; i < WORLD_W / CELL + 2; i++) {
             const float x = (float)(i * CELL), y = (float)(CAVE_TOP + j * CELL);
             // from the badge's edge on
@@ -131,7 +136,7 @@ static void crystal(float x, float y, float way, int length, float w, bool pink)
         const float at = (float)t / 2, part = at / (float)length, half = part > 0.72f ? w * (1 - part) / 0.28f : w * (0.82f + part * 0.25f);
         for (int k = (int)(-half * 2); k <= (int)(half * 2); k++) {
             const float u = (float)k / 2, q = u / (half + 0.01f);
-            const int   px = (int)floorf(x + s * at - c * u + 0.5f), py = (int)floorf(y - c * at - s * u + 0.5f);
+            const int   px = ifloor(x + s * at - c * u + 0.5f), py = ifloor(y - c * at - s * u + 0.5f);
             if (px > 184 && px < 216 && py < LEDGE) continue;  // his way down
             int         shade = q > 0.45f ? 5 : q > -0.4f ? 3 : 2;
             if (q > 0.3f && q < 0.6f && half > 1.4f) shade = 7;  // the edge that shines
@@ -143,8 +148,8 @@ static void crystal(float x, float y, float way, int length, float w, bool pink)
         }
     }
 }
-static void clusters(void) {
-    for (int c = 0; c < CLUSTERS; c++)
+static void clusters(int from, int to) {
+    for (int c = from; c < to; c++)
         for (int i = 0; i < cluster[c].n; i++) {
             // the smaller ones first, at the sides; the big one last, before them
             const int   k    = cluster[c].n - 1 - i, side = k & 1 ? 1 : -1, out = (k + 1) / 2;
@@ -155,11 +160,17 @@ static void clusters(void) {
         }
 }
 
+// In parts, so that the picture goes on: the light; the rock, in strips; the
+// rocks in it; the shelf and the water; the light on the air, in strips; the crystals
+#define STRIPS 8
+#define HEAPS  5  // of the rocks round the hall
+enum { P_LIGHT, P_ROCK = P_LIGHT + 2, P_ROCKS = P_ROCK + STRIPS, P_SIDES = P_ROCKS + HEAPS, P_SHELF, P_AIR, P_CRYSTALS = P_AIR + STRIPS, P_END = P_CRYSTALS + 2 };
+_Static_assert(P_END == CAVE_PARTS, "CAVE_PARTS in cave.h");
 void cave_make(int part) {
-    if (part == 0) {
-        luck = 8042017, awake = 0;
-        light_make();
-        for (int x = 0; x < WORLD_W; x++) {
+    if (part == P_LIGHT) luck = 8042017, awake = 0;
+    if (part >= P_LIGHT && part < P_ROCK) light_make(part - P_LIGHT);
+    if (part >= P_ROCK && part < P_ROCK + STRIPS)
+        for (int x = (part - P_ROCK) * WORLD_W / STRIPS; x < (part - P_ROCK + 1) * WORLD_W / STRIPS; x++) {
             int over = 2000;  // the rock round it is as thick at the sides as above
             for (int i = -9; i <= 9; i += 3) {
                 const int y = roof(x + i < LEFT ? LEFT : x + i > RIGHT ? RIGHT : x + i);
@@ -174,16 +185,17 @@ void cave_make(int part) {
                 else stone(x, y, 0.4f + 2.6f * noise((float)x * 0.11f, (float)y * 0.19f) + 1.5f * lit(x, y));
             }
         }
-    }
-    if (part == 1) {
-        for (int i = 0; i < 130; i++) {  // rocks: round the hall, and under it
+    if (part >= P_ROCKS && part < P_ROCKS + HEAPS)
+        for (int i = (part - P_ROCKS) * 130 / HEAPS; i < (part - P_ROCKS + 1) * 130 / HEAPS; i++) {  // rocks: round the hall, and under it
             const int x = dice(WORLD_W), y = i % 3 ? 1182 + dice(20) : roof(x < LEFT + 1 ? LEFT + 1 : x > RIGHT - 1 ? RIGHT - 1 : x) - 2 - dice(5), r = 3 + dice(7);
             if (y - r > CAVE_TOP - 12 && !(x > 24 && x < 140 && y > 1160 && y - r < 1192)) rock(x, y < CAVE_TOP ? CAVE_TOP : y, r + dice(3), 2 + r * 2 / 3);
         }
+    if (part == P_SIDES)
         for (int i = 0; i < 30; i++) {
             const int x = i & 1 ? dice(14) : 388 + dice(12), y = 1076 + dice(110);
             rock(x, y, 4 + dice(5), 4 + dice(5));
         }
+    if (part == P_SHELF) {
         // the shelf and the ledge: flat stones with a bright edge
         for (int x = LEFT + 8; x < POOL_L; x++) {
             const int   top = bottom(x), joint = (x * 7 + x / 37 * 11) % 29;
@@ -196,23 +208,25 @@ void cave_make(int part) {
         for (int y = LEDGE; y < WORLD_H; y++)  // its side, at the water
             for (int i = 0; i < 4; i++) stone(POOL_L - 1 - i, y, (float)(y % 9 == 0 ? 1 : 6 - i * 2) + 2 * lit(POOL_L, y));
         for (int x = POOL_L; x <= POOL_R; x++)
-            for (int y = POOL_TOP; y < bottom(x) && y < WORLD_H; y++) grains_put(G_WATER, (int)(hash(x, y) & 15), x, y);
+            for (int y = POOL_TOP, low = bottom(x); y < low && y < WORLD_H; y++) grains_put(G_WATER, (int)(hash(x, y) & 15), x, y);
         // a rim of stones, so that he stays dry. Water runs out under it
         for (int j = 2; j < 9; j++)
             for (int i = -5 + j / 3; i <= 4 - j / 4; i++)
                 stone(LEDGE_R - 1 + i, LEDGE - 1 - j, i < -3 + j / 3 || j == 2 ? 1 : 3 + (float)i * 0.7f + (float)j * 0.5f);
     }
-    if (part == 2) {
+    if (part >= P_AIR && part < P_AIR + STRIPS) {
         // the light on the air, in eight steps that run into each other
         static const uint8_t bayer[4][4] = {{0, 8, 2, 10}, {12, 4, 14, 6}, {3, 11, 1, 9}, {15, 7, 13, 5}};
-        for (int x = LEFT + 1; x < RIGHT; x++)
-            for (int y = roof(x); y < bottom(x); y++) {
+        const int k = part - P_AIR, wide = RIGHT - LEFT - 1;
+        for (int x = LEFT + 1 + k * wide / STRIPS; x < LEFT + 1 + (k + 1) * wide / STRIPS; x++)
+            for (int y = roof(x), low = bottom(x); y < low; y++) {
                 const float far = noise((float)x * 0.055f + 50, (float)y * 0.08f), l = lit(x, y) * 5.6f * (0.62f + 0.6f * far) + far * 0.9f;
                 const int   s   = (int)(l + (float)bayer[y & 3][x & 3] / 16);
                 grains_light(s > 7 ? 7 : s, x, y);
             }
-        clusters();
     }
+    if (part == P_CRYSTALS) clusters(0, CLUSTERS / 2);
+    if (part == P_CRYSTALS + 1) clusters(CLUSTERS / 2, CLUSTERS);
 }
 
 // ---- it stays as it is

@@ -19,7 +19,7 @@
 #define LEDGE     1168  // its first row of stone
 #define POOL_TOP  1174  // the first row of water
 
-#define CAVE_PARTS 3
+#define CAVE_PARTS 27
 void cave_make(int part);                       // each takes a while
 void cave_step(int camera);                     // sand and water that came down with him go away
 void cave_draw(uint16_t* screen, int camera);   // what the water mirrors, drops and glints; after all the others

@@ -65,6 +65,8 @@ static float    night;  // 0 to 1
 static int      shake, gulp;
 static uint32_t dice = 2017;
 static uint16_t *back, *shot, *pic;  // what is behind them; what was on our screen; the picture to look at from nearby
+static uint16_t* dusk;               // back in the dark, as last made
+static uint32_t  dusk_k;             // how dark that is; 0: not made yet
 
 static float unit(void) {
     dice = dice * 1664525u + 1013904223u;
@@ -725,7 +727,11 @@ static void picture(uint16_t* px) {
         memcpy(px, back, SCREEN_W * SCREEN_H * 2);
     } else {
         const uint32_t k = (uint32_t)(32 * day);
-        for (int i = 0; i < SCREEN_W * SCREEN_H; i++) px[i] = (uint16_t)(((back[i] & 0xF81F) * k >> 5 & 0xF81F) | ((back[i] & 0x07E0) * k >> 5 & 0x07E0));
+        if (k != dusk_k) {  // at the end the night stands still: the same each picture
+            for (int i = 0; i < SCREEN_W * SCREEN_H; i++) dusk[i] = (uint16_t)(((back[i] & 0xF81F) * k >> 5 & 0xF81F) | ((back[i] & 0x07E0) * k >> 5 & 0x07E0));
+            dusk_k = k;
+        }
+        memcpy(px, dusk, SCREEN_W * SCREEN_H * 2);
     }
     ray_ink = INK_LENS, ray_at = (int)(tick * 2 % 520) + (int)left - 40;
     pieces_floor(px, 0, 204);
@@ -769,28 +775,41 @@ void finale_draw(uint16_t* screen) {
         return;
     }
     // All of it from nearby: his television is as big as our screen, and what was on that is on his
-    picture(pic);
     const float u = part == OUT ? 1 - (float)t / ZOOM_T : (float)t / ZOOM_T, most = (float)SCREEN_W / (GLASS_W - 4), s = powf(most, soft(u));
     const float gx = left + GLASS_X + GLASS_W / 2.f, gy = GLASS_Y + GLASS_H / 2.f, cx = (200 - gx * most) / (1 - most), cy = (120 - gy * most) / (1 - most);
     const float mx = cx + (gx - cx) * s, my = cy + (gy - cy) * s, w = GLASS_W * s / 2, h = GLASS_H * s / 2;
     const int   step = (int)(65536 / s);
     const float see = s < 1.5f ? 0 : s > 2.4f ? 1 : (s - 1.5f) / 0.9f;  // which channel; between them it snows
-    int         row = -1;
-    for (int y = 0; y < SCREEN_H; y++) {
+    const int x0 = mx - w < 0 ? 0 : (int)(mx - w), x1 = mx + w > SCREEN_W ? SCREEN_W : (int)ceilf(mx + w), y0 = my - h < 0 ? 0 : (int)(my - h), y1 = my + h > SCREEN_H ? SCREEN_H : (int)ceilf(my + h);
+    const bool  hides = see > 0.5f;  // then his glass is drawn over all that lies behind it
+    const bool  all   = hides && x0 == 0 && x1 == SCREEN_W && y0 == 0 && y1 == SCREEN_H;
+    if (!all) picture(pic);
+    int  row   = -1;
+    bool whole = false;  // the row above has all of its pixels
+    for (int y = 0; y < SCREEN_H && !all; y++) {
         uint16_t* to   = screen + y * SCREEN_W;
         const int from = (int)(cy + ((float)y + 0.5f - cy) / s);
-        if (from == row && y > 0) {
+        int       a = SCREEN_W, b = SCREEN_W;  // from a to b his glass comes: nothing to fetch there
+        if (hides && y >= y0 && y < y1) {
+            const float edge = fabsf((float)y + 0.5f - my) / h;  // as in the glass below
+            const int   in   = edge > 0.96f ? (int)((edge - 0.96f) * 25 * 3 * s) : 0;
+            a = x0 + (x0 > 0 ? in : 0), b = x1 - (x1 < SCREEN_W ? in : 0);
+            if (a >= b) a = b = SCREEN_W;
+        }
+        if (from == row && y > 0 && whole) {
             memcpy(to, to - SCREEN_W, SCREEN_W * 2);
         } else {
             const uint16_t* of = pic + (from < 0 ? 0 : from >= SCREEN_H ? SCREEN_H - 1 : from) * SCREEN_W;
             int             at = (int)((cx + (0.5f - cx) / s) * 65536);
             if (at < 0) at = 0;
-            for (int x = 0; x < SCREEN_W; x++, at += step) to[x] = of[at >> 16 >= SCREEN_W ? SCREEN_W - 1 : at >> 16];
+            for (int x = 0; x < a; x++, at += step) to[x] = of[at >> 16 >= SCREEN_W ? SCREEN_W - 1 : at >> 16];
+            at += (b - a) * step;
+            for (int x = b; x < SCREEN_W; x++, at += step) to[x] = of[at >> 16 >= SCREEN_W ? SCREEN_W - 1 : at >> 16];
+            whole = a == SCREEN_W;
         }
         row = from;
     }
     if (see == 0) return;
-    const int x0 = mx - w < 0 ? 0 : (int)(mx - w), x1 = mx + w > SCREEN_W ? SCREEN_W : (int)ceilf(mx + w), y0 = my - h < 0 ? 0 : (int)(my - h), y1 = my + h > SCREEN_H ? SCREEN_H : (int)ceilf(my + h);
     const int wide_ = (int)(65536 * SCREEN_W / (2 * w)), chance = (int)(256 * (see < 0.5f ? see * 2 : 2 - see * 2));
     for (int y = y0; y < y1; y++) {
         const int       v = (int)(((float)y - my + h) * SCREEN_H / (2 * h));
@@ -816,6 +835,7 @@ void finale_init(void) {
     back  = plat_alloc(SCREEN_W * SCREEN_H * 2);
     shot  = plat_alloc(SCREEN_W * SCREEN_H * 2);
     pic   = plat_alloc(SCREEN_W * SCREEN_H * 2);
+    dusk  = plat_alloc(SCREEN_W * SCREEN_H * 2);
     piece = plat_alloc(PIECES * sizeof(piece_t));
     int all = 0;
     for (int i = 0; i < PARTS; i++)
