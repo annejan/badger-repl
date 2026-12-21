@@ -21,6 +21,14 @@
 #include "plat.h"
 #include "ride.h"
 #include "snake.h"
+
+// newlib's sinf and cosf take a slow way for an angle past some 200: the clock's
+// grows all evening. One turn less or more is the same angle (profile on the badge)
+static inline float turned(float a) {
+    return a - 6.2831853f * floorf(a * 0.15915494f + 0.5f);
+}
+#define sinf(a) sinf(turned(a))
+#define cosf(a) cosf(turned(a))
 #include "sound.h"
 #include "space_art.h"
 #include "term.h"

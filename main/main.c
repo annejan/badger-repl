@@ -284,9 +284,12 @@ void app_main(void) {
     }
     tpk_crashlog_watch();
     // it costs pictures and sound while it writes: only when somebody asks, with a file
-    const bool profile = have_card && access(DATA_DIR "/profile.txt", F_OK) == 0;
-    if (profile) {
-        tpk_profiler_start(xTaskGetCurrentTaskHandle(), xPortGetCoreID());
+    // The file may hold the second to begin at (a heavy scene), else it is the start; it runs 5 s
+    int   profile_at = -1;
+    FILE* asked      = have_card ? fopen(DATA_DIR "/profile.txt", "r") : NULL;
+    if (asked != NULL) {
+        if (fscanf(asked, "%d", &profile_at) != 1 || profile_at < 0) profile_at = 0;
+        fclose(asked);
     }
 
     // Picture
@@ -326,7 +329,8 @@ void app_main(void) {
     unsigned       last_shown = 0;
     int64_t        beat_us    = esp_timer_get_time();
     const int64_t  start_us   = beat_us;
-    bool           profiling  = profile;
+    bool           profiling  = false;
+    int64_t        profile_began = 0;
 
     // The other badges: one wire to all of them, and one back
     const uart_config_t to_them = {.baud_rate = LINE_BAUD, .data_bits = UART_DATA_8_BITS, .parity = UART_PARITY_DISABLE, .stop_bits = UART_STOP_BITS_1, .source_clk = UART_SCLK_DEFAULT};
@@ -405,7 +409,11 @@ void app_main(void) {
         made++;
 
         const int64_t now = esp_timer_get_time();
-        if (profiling && now - start_us > 5000000) {
+        if (profile_at >= 0 && now - start_us >= (int64_t)profile_at * 1000000) {
+            ESP_LOGI(TAG, "profile: from second %d, 5 s", profile_at);
+            tpk_profiler_start(xTaskGetCurrentTaskHandle(), xPortGetCoreID());
+            profiling = true, profile_at = -1, profile_began = now;
+        } else if (profiling && now - profile_began > 5000000) {
             profiling = false;
             tpk_profiler_stop(DATA_DIR "/profile.bin");
         }
@@ -422,7 +430,7 @@ void app_main(void) {
                      (unsigned long)shown.signal_timeouts, (unsigned long)tpk_audio_ring_level(),
                      (unsigned long)underruns, (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
                      (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
-            ESP_LOGI(TAG, "DEMO frame %.2f ms, worst %.2f; sound %.2f ms, volume %d", frame_us / 1000.0f / made, worst_us / 1000.0f,
+            ESP_LOGI(TAG, "DEMO at %d s: frame %.2f ms, worst %.2f; sound %.2f ms, volume %d", (int)((now - start_us) / 1000000), frame_us / 1000.0f / made, worst_us / 1000.0f,
                      sound_us / 1000.0f / made, tpk_audio_get_volume());
             frame_us = sound_us = worst_us = 0;
             last_shown = shown.presented;

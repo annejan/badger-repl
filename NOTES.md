@@ -385,6 +385,7 @@ lines.txt`, or a line with `!` before it on the badge's USB console.
   the last zoom), the ride 7.5 to 12.3 (worst 14.5), the game 5.7 to 7.2, the panel with
   song 3 8.2. 110 KB internal RAM free; 4 pages of AppFS left on this badge.
 - The profiler writes only when `/sd/badger/profile.txt` is there: it made gaps in the sound.
+  The file may hold the second to start at; it runs 5 s (`main/main.c`).
 - Weak: `world.years()` still holds one picture for 50 ms, with a small gap in the sound.
 
 ### Questions about the new parts
@@ -538,3 +539,15 @@ One bullet each: what, the source, "Badge: yes/no", "Belongs: <file>".
   4 (`CURRENT_MODE` half: 2 mA a bit) gives orange. At the start the app shows red, green and blue for half
   a second each, so the order can be seen. Source: `mch2022/fpga/led.v`, `mch2022/app/main/main.c`.
   Badge: yes (MCH2022, 2026-12-21). Belongs: `references/conventions.md`.
+- newlib's `sinf` and `cosf` take their slow reduction (`__kernel_rem_pio2f`) once the
+  angle is past about 200, and a clock-driven angle gets there within minutes: about 5%
+  of the tunnel scene's samples. Wrap it into one turn first (`turned()` in
+  `src/space.c`): the tunnel from 11.7 to 10.9 ms a picture (150 to 180 s, 2026-12-21).
+  Source: `port-kit/tools/profile_report.py` on the badge. Badge: yes.
+  Belongs: `port-game` `references/symptoms/6-slow.md`.
+- PIE (the P4's vectors) cannot load from a table per lane: it has no gather. A texture
+  map or a palette lookup per pixel (`blocks()` and `put()` in `src/space.c`, 42% of
+  the heaviest scene) gains nothing from it; arithmetic on runs of neighbouring pixels
+  does. Source: the tunnel's profile, 2026-12-21. Badge: yes (profile). Belongs:
+  `references/conventions.md`.
+
