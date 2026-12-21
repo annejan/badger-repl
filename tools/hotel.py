@@ -41,7 +41,7 @@ for r in bits:
 out = Path(__file__).resolve().parent.parent / "src/hotel.h"
 out.write_text(
     "// Made by tools/hotel.py from the header picture of hackerhotel.nl, which is\n"
-    "// Hacker Hotel's: not under this repository's licence.\n#pragma once\n\n#include <stdint.h>\n\n"
+    "// Hacker Hotel's: CC BY-SA 4.0, as all of hackerhotel.nl (REUSE.toml).\n#pragma once\n\n#include <stdint.h>\n\n"
     f"#define HOTEL_W {W}\n#define HOTEL_H {H}\n\n// one bit a grain, the lowest bit left\n"
     "static const uint8_t hotel[HOTEL_H][HOTEL_W / 8] = {\n" + "".join(f"    {{{r}}},\n" for r in rows) + "};\n")
 print(W, H, sum(map(sum, bits)), "grains")

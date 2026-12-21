@@ -1,5 +1,5 @@
 // Made by tools/hotel.py from the header picture of hackerhotel.nl, which is
-// Hacker Hotel's: not under this repository's licence.
+// Hacker Hotel's: CC BY-SA 4.0, as all of hackerhotel.nl (REUSE.toml).
 #pragma once
 
 #include <stdint.h>

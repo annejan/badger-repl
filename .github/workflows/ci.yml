@@ -48,6 +48,13 @@ jobs:
           name: all-logs
           path: out/*/*.log
 
+  reuse:
+    name: REUSE (every file says whose it is)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: fsfe/reuse-action@v5
+
   sha2017:
     name: SHA2017 simulator tests
     runs-on: ubuntu-latest
