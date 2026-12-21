@@ -242,6 +242,10 @@ static void dim(uint16_t* screen, int r, int from, int to, int part) {
 void term_draw(uint16_t* screen) {
     const int part = bright();
     quiet++;
+    if (screen == NULL) {  // a picture that is not drawn: the time goes on the same
+        if (part != 0 && ready) blink++;
+        return;
+    }
     if (part == 0) return;
     for (int r = 0; r < TERM_H; r++)
         for (int c = 0; c < TERM_W; c++) {

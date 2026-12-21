@@ -532,7 +532,6 @@ void finale_take(const uint16_t* screen) {
     memset(dx, 0, sizeof(dx)), memset(dy, 0, sizeof(dy)), memset(now, 0, sizeof(now));
     for (int i = L_B; i < PARTS; i++) dy[i] = -SCREEN_H;
     go_on(OUT);
-    tops();
     memset(piece, 0, PIECES * sizeof(piece_t)), memset(pile[0], 0, PARTS * PILE_W);
     for (int i = 0; i < 170; i++) {  // the floor is full of it
         piece_t* p = toss(unit() * 452 - 58, 188 + unit() * 47, 0, 0);
@@ -849,6 +848,7 @@ void finale_init(void) {
         top[i] = room, pile[i] = pile[0] + i * PILE_W;
         for (int k = 0; k < is[i].n; k++) room += is[i].pose[k].w;
     }
+    tops();  // once: the poses do not change, and in finale_take() it cost a picture 3 ms on the badge
     back_make();
     twice_make();
 }

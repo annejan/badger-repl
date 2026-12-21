@@ -66,6 +66,7 @@ static void cost_print(void) {
 
 enum { GRID, TUNNEL, HOTEL };  // the scenes
 static bool riding;                       // somebody steers: ride.c
+static unsigned options = SPACE_NO_GLOW | SPACE_HALF_GRID;  // space_options(); the human saw no difference (2026-12-22)
 static int  grid_t = 12 * 60, per_unit = 20;  // longer for a ride: space_go() and space_ride() set them
 #define GRID_T   grid_t
 #define DIVE_T   150
@@ -267,7 +268,7 @@ PLAT_HOT static void quad(const spot_t c[4], uint16_t colour) {
 }
 // A soft line; part: 0 to 32
 PLAT_HOT static void line(spot_t a, spot_t b, uint16_t colour, int part) {
-    if (part <= 0) return;
+    if (part <= 3) return;  // it would not be seen: a pixel gets ink only from more than 3 of 32
     const float l = (float)v.x0, r = (float)v.x1 - 1.01f, o = (float)v.y0, u = (float)v.y1 - 1.01f;
     float       from = 0, to = 1;
     const float dx = b.x - a.x, dy = b.y - a.y;
@@ -1241,6 +1242,8 @@ typedef struct {
     float x, z, top, nx, nz, turn;  // a corner, and the wall from it to the next: which way it looks
 } wing_t;
 static wing_t wing[WING_CORNERS];
+static uint8_t* wall_of;  // of each stick of the rest of the hotel: the corner its wall starts at, from wing_from on
+static int      wall_now;
 static int    wing_from, wing_to[HOTEL_WINGS];  // its sticks
 static float  all_x, all_z, all_r;  // the middle of all of it, and how far it reaches
 static float  wing_x[HOTEL_WINGS], wing_z[HOTEL_WINGS];  // the middle of each block
@@ -1330,7 +1333,7 @@ static void sticks_of(uint8_t* left) {
 static void wing_new(float x0, float y0, float z0, float x1, float y1, float z1, int kind, float nx, float nz) {
     const int n = sticks;
     stick_new(x0, y0, z0, x1, y1, z1, H_ROOF);
-    if (sticks > n) stick[n].kind = (uint8_t)kind, stick[n].nx = (int8_t)(nx * 127), stick[n].nz = (int8_t)(nz * 127);
+    if (sticks > n) stick[n].kind = (uint8_t)kind, stick[n].nx = (int8_t)(nx * 127), stick[n].nz = (int8_t)(nz * 127), wall_of[n - wing_from] = (uint8_t)wall_now;
 }
 static float metre_at(float z) {  // across or up, at this depth: as the drawing's eye saw it, put through placed()
     const float front = HOTEL_FOCAL / METRE, ahead = front + (FRONT - z) / METRE;  // metres from that eye
@@ -1352,6 +1355,7 @@ static void wings_make(void) {
         for (int k = 0; k < n; k++) turn += c[k].x * c[(k + 1) % n].z - c[(k + 1) % n].x * c[k].z, wing_x[w] += c[k].x / (float)n, wing_z[w] += c[k].z / (float)n;
         for (int k = 0; k < n; k++) {
             wing_t *a = &c[k], *b = &c[(k + 1) % n];
+            wall_now = from + k;
             const float dx = b->x - a->x, dz = b->z - a->z, len = sqrtf(dx * dx + dz * dz), on = hotel_wing[from + k][3];
             a->nx = (turn > 0 ? dz : -dz) / len, a->nz = (turn > 0 ? -dx : dx) / len, a->turn = atan2f(a->nz, a->nx);
             wing_new(a->x, a->top, a->z, b->x, b->top, b->z, W_EDGE, 0, 0);  // the roof's edge: from every side; the depth says where it is hidden
@@ -1466,9 +1470,10 @@ static struct {
     bool  look;             // only look, as a line does: a window on a wall
 } zf;
 static struct {
-    bool  on;    // lines look at the buffer
-    int   own;   // 1: the entrance's, which is drawn and not quite on its faces
-    float a, b;  // 1/d at the two ends
+    bool  on;       // lines look at the buffer
+    int   own;      // 1: the entrance's, which is drawn and not quite on its faces
+    float a, b;     // 1/d at the two ends
+    int   through;  // 0 to 32: so much of a line is seen where a face is nearer; as we come to rest
 } zl;
 static inline bool zsees(int x, int y, int iz) {  // nothing nearer there; a line's own face lets it through
     const int f = zrow[y >> 1][x >> 1];
@@ -1522,6 +1527,13 @@ PLAT_HOT static void thin(int x0, int y0, int x1, int y1, uint16_t colour) {  //
         int         iz = (int)(zl.a * 65536.f);
         const int   step = (int)((zl.b - zl.a) * by);
         dx = (int)((float)dx * by), dy = (int)((float)dy * by);
+        if (zl.through > 0) {  // the faces go: what is behind them comes, as they get dark
+            const uint32_t k = (uint32_t)zl.through;
+            const uint16_t ghost = (uint16_t)(((colour & 0xF81Fu) * k >> 5 & 0xF81Fu) | ((colour & 0x07E0u) * k >> 5 & 0x07E0u));
+            for (int i = 0; i <= n; i++, x += dx, y += dy, iz += step)
+                if (all || (x >> 16 >= v.x0 && x >> 16 < v.x1 && y >> 16 >= v.y0 && y >> 16 < v.y1)) v.px[(y >> 16) * SCREEN_W + (x >> 16)] = zsees(x >> 16, y >> 16, iz >> 16) ? colour : ghost;
+            return;
+        }
         for (int i = 0; i <= n; i++, x += dx, y += dy, iz += step)
             if ((all || (x >> 16 >= v.x0 && x >> 16 < v.x1 && y >> 16 >= v.y0 && y >> 16 < v.y1)) && zsees(x >> 16, y >> 16, iz >> 16)) v.px[(y >> 16) * SCREEN_W + (x >> 16)] = colour;
         return;
@@ -1599,6 +1611,14 @@ static void wing_faces(const cam_t* c, int w) {
 // are not there near either: so many lines would be too many for a picture
 PLAT_HOT static void wing_lines(const cam_t* c, int w, const uint16_t shade[8][4], uint16_t dim, float fine) {
     static const float apart[6] = {0, 1.3f, 1, 0.6f, 3, 3.4f};  // metres to the next one: edges, floors, panes, bricks; from afar floors and bays
+    const float least = options & SPACE_SPARSE ? 4.f : 2.5f;  // pixels to the next line, at least
+    // How near each wall is, at its middle: all of a wall's windows come and go together, not some of them
+    const int from = w ? hotel_wing_end[w - 1] : 0, to = hotel_wing_end[w];
+    float     near[WING_CORNERS];
+    for (int k = from; k < to; k++) {
+        const wing_t *a = &wing[k], *b = &wing[k + 1 < to ? k + 1 : from];
+        cam_toz(c, (a->x + b->x) / 2, (a->top + b->top) / 4, (a->z + b->z) / 2, &near[k]);
+    }
     for (int i = w ? wing_to[w - 1] : wing_from; i < wing_to[w]; i++) {
         const stick_t* p = &stick[i];
         const float facing = (c->eye_x - (float)p->x0) * (float)p->nx + (c->eye_z - (float)p->z0) * (float)p->nz;
@@ -1609,10 +1629,11 @@ PLAT_HOT static void wing_lines(const cam_t* c, int w, const uint16_t shade[8][4
         spot_t a = cam_toz(c, (float)p->x0, (float)p->y0, (float)p->z0, &zl.a), b;
         int    level = 7;
         if (p->kind != W_EDGE) {  // pixels a metre there: 1/d says how far it is; then how far to the next one
-            float ppm = (METRE * 0.9f * LENS / ZK) * v.k * zl.a;
-            if (p->kind == W_PANE || p->kind == W_BAY) ppm *= fminf(1, facing * zl.a / (127 * ZK));  // side by side: closer as we see the wall more from the side
-            const float px = apart[p->kind - W_EDGE] * ppm, fade = clampf((px - 2.5f) / 3.5f, 0, 1) * (p->kind == W_FLOOR || p->kind == W_PANE ? fine * clampf((NEAR_PX - px) / 6, 0, 1) : 1);
-            const float px_floor = apart[W_FLOOR - W_EDGE] * ppm, floors = clampf((px_floor - 2.5f) / 3.5f, 0, 1) * fine * clampf((NEAR_PX - px_floor) / 6, 0, 1);
+            const float iz = near[wall_of[i - wing_from]];
+            float       ppm = (METRE * 0.9f * LENS / ZK) * v.k * iz;
+            if (p->kind == W_PANE || p->kind == W_BAY) ppm *= fminf(1, facing * iz / (127 * ZK));  // side by side: closer as we see the wall more from the side
+            const float px = apart[p->kind - W_EDGE] * ppm, fade = clampf((px - least) / 3.5f, 0, 1) * (p->kind == W_FLOOR || p->kind == W_PANE ? fine * clampf((NEAR_PX - px) / 6, 0, 1) : 1);
+            const float px_floor = apart[W_FLOOR - W_EDGE] * ppm, floors = clampf((px_floor - least) / 3.5f, 0, 1) * fine * clampf((NEAR_PX - px_floor) / 6, 0, 1);
             const float seen = p->kind == W_SLAB ? fade - floors : fade;  // from afar, and near, where the windows are not
             if (seen <= 0) continue;
             level = (int)(seen * 5.99f);  // and never as bright as the edges
@@ -1633,6 +1654,10 @@ PLAT_HOT static void entrance_lines(const cam_t* c, const uint16_t colour[H_KIND
     const float ox = c->ox, oz = c->oz, cy = c->cy, sy = c->sy, cp = c->cp, sp = c->sp, mid_y = c->mid_y, away = c->away, sc_x = c->sc_x, sc_y = c->sc_y;
     const float r = c->r, eye_x = c->eye_x, eye_z = c->eye_z;
     const int   lit = c->lit;
+    // the drawing's sticks go one after the other along its lines: where one ends, the next begins
+    int16_t     end_x = INT16_MIN, end_y = 0, end_z = 0;
+    spot_t      end_s = {0, 0};
+    float       end_iz = 0;
     for (int pass = 0; pass < 2; pass++)
         for (int i = 0; i < wing_from; i++) {
             const stick_t* p = &stick[i];
@@ -1646,15 +1671,21 @@ PLAT_HOT static void entrance_lines(const cam_t* c, const uint16_t colour[H_KIND
             }
             const int order = p->kind == H_SIGN || p->kind == H_STAR ? 60 + (p->x0 + 100) * 3 / 2 : (p->luck << 1) + (p->kind == H_BACK ? 120 : 0);
             if (order > lit && ((unsigned)p->luck + tick) % 23 != 0) continue;  // not yet: only a shimmer
-            spot_t a, b;
-            if (solid) stick_to(c, p, 1, &a, &b);
-            else {
-                TO((float)p->x0, (float)p->y0, (float)p->z0, a);
+            spot_t     a, b;
+            const bool joins = p->x0 == end_x && p->y0 == end_y && p->z0 == end_z;
+            if (solid) {
+                if (joins) a = end_s, zl.a = end_iz;
+                else a = cam_toz(c, (float)p->x0, (float)p->y0, (float)p->z0, &zl.a);
+                b = cam_toz(c, (float)p->x1, (float)p->y1, (float)p->z1, &zl.b), zl.own = 1, end_iz = zl.b;
+            } else {
+                if (joins) a = end_s;
+                else TO((float)p->x0, (float)p->y0, (float)p->z0, a);
                 TO((float)p->x1, (float)p->y1, (float)p->z1, b);
             }
+            end_x = p->x1, end_y = p->y1, end_z = p->z1, end_s = b;
             const uint16_t ink = order > lit ? hued(0x9C4C98) : colour[p->kind][p->luck & 3];
             const int      x0 = (int)a.x, y0 = (int)a.y;
-            if (r == 0 && v.k > 0.8f && (p->kind == H_SIGN || p->kind == H_STAR)) {  // it shines
+            if (r == 0 && v.k > 0.8f && (p->kind == H_SIGN || p->kind == H_STAR) && !(options & SPACE_NO_GLOW)) {  // it shines
                 const int part = 8 + (int)(hit * 12);
                 zlines = zl.on;
                 line((spot_t){a.x + 1, a.y + 1}, (spot_t){b.x + 1, b.y + 1}, p->kind == H_SIGN ? 0xFC60 : 0xF98F, part);
@@ -1689,6 +1720,7 @@ static void draw_hotel(void) {
     COST(C_BACK, look((vec_t){0, 0, 0}, -yaw, pitch - 0.02f, 0); v.cy = v.cy + 40 * v.k; draw_sky(F * 1.6f, 0); if (hazy < 0.5f) draw_stars(F * 1.6f, true); v.cy = v.cy - 40 * v.k);
     COST(C_MESH,  // the ground, as it was in the valley
          for (int i = -GRID_N; i <= GRID_N && r < 1; i++) {  // round all of the hotel
+             if ((options & SPACE_HALF_GRID) && (i & 1)) continue;
              const float far = all_r * 2.2f, g = (float)i * far / GRID_N, e = sqrtf(fmaxf(0, far * far - g * g));
              for (int k = 0; k < 2; k++) {
                  spot_t p; spot_t q;
@@ -1774,7 +1806,9 @@ static void draw_hotel(void) {
             thin((int)a.x, (int)a.y, (int)b.x, (int)b.y, colour[H_ROOF][p->luck & 3]);
         }
     }
+    zl.through = (int)(clampf(r / 0.97f, 0, 1) * 32);  // the hand-off to the drawing: no line comes at once
     entrance_lines(&cam, colour, hit, solid);  // the drawing and its other sides
+    zl.through = 0;
     const float fine = clampf((float)(FINE_T - t) / 120, 0, 1);  // as we come back to the entrance, fewer lines
     for (int w = 0; w < HOTEL_WINGS && solid; w++) wing_lines(&cam, w, shade, dim, fine);
     zl.on = false;
@@ -1899,11 +1933,15 @@ void space_init(void) {
     flat  = plat_alloc(SCREEN_W * SCREEN_H * 2);
     tex   = plat_alloc(TEX_H * TEX_W);
     stick = plat_alloc(STICKS * sizeof(stick_t));
+    wall_of = plat_alloc(STICKS);
     uint16_t* z = plat_alloc(ZW * ZH * 2);
     for (int y = 0; y < ZH; y++) zrow[y] = z + y * ZW;
     hotel_make();
     sky_make();
     for (int n = 1; n <= 600; n++) per[n] = 65536.f / (float)n;
+}
+void space_options(unsigned bits) {
+    options = bits;
 }
 void space_reset(void) {
     on = leaving = riding = false, zoom = fallen = 0;

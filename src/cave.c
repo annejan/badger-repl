@@ -337,7 +337,7 @@ static int fallen(int i, unsigned t) {  // frames since it fell into the water o
 void cave_draw(uint16_t* screen, int camera) {
     static unsigned t;
     t++;
-    if (camera + SCREEN_H <= POOL_TOP || !cave_whole()) return;
+    if (screen == NULL || camera + SCREEN_H <= POOL_TOP || !cave_whole()) return;
     static const int8_t sway[32] = {0, 0, 1, 1, 1, 1, 1, 0, 0, 0, -1, -1, -1, -1, 0, 0, 0, 1, 1, 2, 2, 1, 1, 0, 0, -1, -1, -2, -2, -1, -1, 0};
     for (int y = POOL_TOP; y < WORLD_H; y++) {
         const int on = y - camera, d = y - POOL_TOP;

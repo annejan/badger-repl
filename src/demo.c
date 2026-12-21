@@ -6,6 +6,7 @@
 
 #include "demo.h"
 
+#include <stdio.h>
 #include <string.h>
 
 #include "badger.h"
@@ -95,6 +96,7 @@ static bool     somebody;        // typed, since the film began
 static bool     comes;           // she is on her way to the prompt, or there
 static bool     follows;         // the sand, how the badge is held
 static int      pecked, pause;   // her own line: so many letters are there; frames to the next one
+static uint16_t* spare;          // a picture that nobody sees: for one that is left out
 
 static void film_start(void) {
     playing = true;
@@ -114,6 +116,7 @@ static void film_start(void) {
 }
 void demo_init(bool no_window) {
     headless = no_window;
+    spare    = plat_alloc(SCREEN_W * SCREEN_H * 2);
     grains_init();
     show_init();
     space_init();
@@ -121,6 +124,37 @@ void demo_init(bool no_window) {
     finale_init();
     film_start();
     repl_start();
+}
+void demo_headless(bool no_window) {
+    headless = no_window;
+}
+bool demo_stretch(const char* text, float* from, float* to, int* loops, const char** name) {
+    static const struct {
+        const char* name;
+        float       from, to;
+    } known[] = {
+        {"tunnel", 151, 168},  // the dive at its end, the tunnel, and the hotel begins
+        {"hotel", 166, 186},   // the end of the tunnel, the flight around it (167.5 to 180.5), the end begins
+        {"end", 180, 240},     // world.the_end(), all of it, and the film again
+    };
+    char  word[16] = "";
+    int   used     = 0;
+    float a = -1, b = -1;
+    *loops = 3, *name = "film";
+    if (sscanf(text, " %15[a-z]%n", word, &used) == 1) {
+        int i = 0;
+        while (i < (int)(sizeof(known) / sizeof(known[0])) && strcmp(word, known[i].name) != 0) i++;
+        if (i == (int)(sizeof(known) / sizeof(known[0]))) return false;
+        a = known[i].from, b = known[i].to, *name = known[i].name;
+    }
+    float     f, t;
+    int       n;
+    const int got = sscanf(text + used, "%f %f %d", &f, &t, &n);
+    if (got >= 2) a = f, b = t;
+    if (got == 3) *loops = n;
+    if (got == 1 || a < 0 || b <= a || *loops < 0) return false;
+    *from = a, *to = b;
+    return true;
 }
 void demo_look(int y) {
     goal = y < 0 ? 0 : y > WORLD_H - SCREEN_H ? WORLD_H - SCREEN_H : y;
@@ -285,10 +319,10 @@ void demo_frame(uint16_t* screen) {
     if (ends && screen == NULL) finale_take(NULL);
     if (space_on()) {  // the flat world stands still
         space_step();
-        if (screen != NULL && space_on()) {
-            space_draw(screen, camera16 / 16);
+        if (space_on()) {  // a picture that is not drawn changes nothing more than one that is
+            if (screen != NULL) space_draw(screen, camera16 / 16);
             term_draw(screen);
-            if (ends) finale_take(screen);
+            if (ends && screen != NULL) finale_take(screen);
             plat_unlock();
             return;
         }
@@ -309,9 +343,15 @@ void demo_frame(uint16_t* screen) {
         cave_wake(snake_rides() && camera + SCREEN_H == WORLD_H);
     }
     wake_step(camera);
-    if (screen != NULL && wake_dark()) {
-        wake_night(screen);
-    } else if (screen != NULL) {
+    if (wake_dark()) {
+        if (screen != NULL) wake_night(screen);
+    } else if (screen == NULL) {  // what drawing does to the world and the time, also when the picture is left out
+        const int shaken = camera + snake_tremble(), seen = shaken > WORLD_H - SCREEN_H ? camera : shaken;
+        wake_draw(spare, seen);  // the badges that wake up leave grains behind
+        term_draw(NULL);
+        snake_draw(spare, seen);  // where she looks, and her shaking
+        cave_draw(NULL, seen);
+    } else {
         const int shaken = camera + snake_tremble(), seen = shaken > WORLD_H - SCREEN_H ? camera : shaken;
         grains_draw(screen, seen);
         cave_badge(screen, seen);

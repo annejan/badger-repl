@@ -6,6 +6,10 @@
 // ./badger --run lines.txt SECONDS out.ppm ...: no film, but the lines of that
 // file, each typed at once; "#wait SECONDS" lets the world run. Then as --shot,
 // or --wav SECONDS out.raw: the sound from the first line on
+// ./badger --scene "hotel" [SECONDS out.ppm ...]: as the badge's scene.txt, one loop: the
+// pictures before FROM are not drawn. With shots, those; else each second's time a picture.
+// --scene "hotel" --video v.raw a.raw: from FROM on, every other picture and the sound, as --video.
+// --scene "hotel" --frames: the time of each picture. BADGER_LOOK=N: the hotel drawn with space_options(N)
 
 #include <SDL2/SDL.h>
 #include <stdio.h>
@@ -17,6 +21,7 @@
 #include "plat.h"
 #include "round.h"
 #include "sound.h"
+#include "space.h"
 
 #define RATE 48000
 static uint16_t     fb[SCREEN_W * SCREEN_H];
@@ -84,6 +89,7 @@ int main(int argc, char** argv) {
     SDL_Init(headless ? SDL_INIT_TIMER : SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_TIMER);
     lock = SDL_CreateMutex();
     demo_init(headless);
+    if (getenv("BADGER_LOOK") != NULL) space_options((unsigned)strtoul(getenv("BADGER_LOOK"), NULL, 0));  // space.h: ways to draw the hotel for less
     if (strcmp(what, "--run") == 0 && argc > 2) {
         FILE* f = fopen(argv[2], "r");
         char  line[256];
@@ -108,6 +114,35 @@ int main(int argc, char** argv) {
         }
         argv++, argc--;
         what = "--shot";
+    }
+    if (strcmp(what, "--scene") == 0 && argc > 2) {
+        float       from, to;
+        int         loops;
+        const char* name;
+        if (!demo_stretch(argv[2], &from, &to, &loops, &name)) return 1;
+        const int first = (int)(from * FPS), last = (int)(to * FPS);
+        int       next  = argc > 3 && strcmp(argv[3], "--frames") == 0 ? argc : 3;
+        FILE*     video = NULL;  // --video FILE SOUND: from FROM on, as --video
+        if (argc > 5 && strcmp(argv[3], "--video") == 0) {
+            if ((video = fopen(argv[4], "wb")) == NULL || (raw = fopen(argv[5], "wb")) == NULL) return 1;
+            next = argc;
+        }
+        double    sum = 0, worst = 0;
+        for (int n = 0; n < last; n++) {
+            const Uint64 a = SDL_GetPerformanceCounter();
+            demo_frame(n < first ? NULL : fb);
+            const double ms = (double)(SDL_GetPerformanceCounter() - a) * 1000 / (double)SDL_GetPerformanceFrequency();
+            sound_mix(sound, RATE / FPS, RATE);
+            while (next + 1 < argc && (int)(atof(argv[next]) * FPS + 0.5) <= n + 1) shot(argv[next + 1]), next += 2;
+            if (n < first) continue;
+            if (argc > 3 && strcmp(argv[3], "--frames") == 0) printf("%.3f %.3f\n", (double)n / FPS, ms);
+            if (video != NULL) fwrite(sound, 4, RATE / FPS, raw);
+            if (video != NULL && (n - first) % 2 == 0) fwrite(fb, sizeof(fb), 1, video);
+            sum += ms, worst = ms > worst ? ms : worst;
+            if ((n + 1 - first) % FPS == 0 && argc <= 3 && video == NULL) printf("%s at %.0f s: %.3f ms, worst %.3f\n", name, (double)(n + 1) / FPS, sum / FPS, worst), sum = worst = 0;
+        }
+        if (video != NULL) fclose(video), fclose(raw);
+        return 0;
     }
     if (strcmp(what, "--shot") == 0) {
         // one run, more pictures

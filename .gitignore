@@ -15,3 +15,4 @@ ref/
 artist-kit/*
 !artist-kit/README.md
 artist-kit.zip
+.claude/worktrees/

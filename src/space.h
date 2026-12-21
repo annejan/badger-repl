@@ -11,6 +11,14 @@
 
 void space_init(void);  // once
 
+// Ways to draw the hotel for less, for the human to choose (NOTES.md, "The hotel"). 0 is the film
+enum {
+    SPACE_NO_GLOW   = 1,  // the sign and the stars do not shine in the flight
+    SPACE_HALF_GRID = 2,  // every other line of the ground, always
+    SPACE_SPARSE    = 4,  // the rest of the hotel: fine lines only from 4 pixels apart (2.5)
+};
+void space_options(unsigned bits);  // with the lock, or before the film
+
 // All with plat_lock()
 void space_reset(void);                          // flat, at once
 void space_go(bool deep);                        // into the television, or out of it again

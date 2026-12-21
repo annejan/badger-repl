@@ -22,7 +22,7 @@
 #define CAVE_PARTS 27
 void cave_make(int part);                       // each takes a while
 void cave_step(int camera);                     // sand and water that came down with him go away
-void cave_draw(uint16_t* screen, int camera);   // what the water mirrors, drops and glints; after all the others
+void cave_draw(uint16_t* screen, int camera);   // what the water mirrors, drops and glints; after all the others. NULL: its time only
 void cave_badge(uint16_t* screen, int camera);  // the badge is awake; right after the ground, under the others
 void cave_wake(bool together);                  // both are there: after a moment the badge wakes up
 bool cave_whole(void);                          // it is there, and nobody filled it with something else

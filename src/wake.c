@@ -605,8 +605,8 @@ static void burst(int x, int y) {
     STROKE(0.5f, x, y, 1.6f, 83, {399, 41}, {450, 30});
     STROKE(0.5f, x, y, 2.0f, 85, {384, 20}, {394, 8}, {411, 0});
 }
-static void off_and_on(int x, int y) {
-    static const char big[] = "OFF AND ON?";
+static void all_the_leds(int x, int y) {
+    static const char big[] = "ALL THE LEDS?";
     for (int i = 0; big[i]; i++) {
         const uint8_t* bits = term_bits(big[i]);
         const int      dx = wobble(101 + i), dy = wobble(121 + i);
@@ -664,12 +664,13 @@ void wake_night(uint16_t* screen) {
     if (t >= THIRD) third(t - THIRD);
     const bool typed = term_line()[0] != '\0';  // then the upper half is for that
     const int  low = typed ? 170 : 0;
-    static const char says[] = "have you tried turning it";
-    for (int i = 0; t >= SAYS && says[i]; i++) term_glyph(screen, says[i], 40 + i * 8, 34 + low, 0xDEFB);
-    for (int i = 0; i < 3 && t >= SAYS + 28 + i * 13; i++) term_glyph(screen, '.', 240 + i * 8, 34 + low, 0xDEFB);
+    static const char says[] = "did we reverse the polarity of";  // the dark is our own doing
+    const int         at      = (SCREEN_W - (int)(sizeof(says) + 2) * 8) / 2;
+    for (int i = 0; t >= SAYS && says[i]; i++) term_glyph(screen, says[i], at + i * 8, 34 + low, 0xDEFB);
+    for (int i = 0; i < 3 && t >= SAYS + 28 + i * 13; i++) term_glyph(screen, '.', at + (int)(sizeof(says) - 1 + i) * 8, 34 + low, 0xDEFB);
     if (t >= BIG) {
         const int far = t < BIG + 14 ? (BIG + 14 - t) / 3 : 0;
-        off_and_on(68 + (t & 2 ? far : -far), 46 + (low != 0 ? 144 : 0) + (t & 1 ? far : 0));
+        all_the_leds((SCREEN_W - 13 * 24) / 2 + (t & 2 ? far : -far), 46 + (low != 0 ? 144 : 0) + (t & 1 ? far : 0));
     }
     if (typed) term_draw_typed(screen);
 }

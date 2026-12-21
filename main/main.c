@@ -26,8 +26,10 @@
 #include "bsp/power.h"
 #include "bsp/storage.h"
 #include "esp_app_desc.h"
+#include "esp_attr.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
+#include "esp_system.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
@@ -44,6 +46,7 @@
 #include "plat.h"
 #include "round.h"
 #include "sound.h"
+#include "space.h"
 #include "tpk_audio.h"
 #include "tpk_audio_ring.h"
 #include "tpk_crashlog.h"
@@ -260,9 +263,83 @@ static void show_leds(void) {
     if (changed) bsp_led_send();
 }
 
+// ---- A test of one stretch of the film: /sd/badger/scene.txt (NOTES.md, "To test one scene").
+// The frames before it are made without pictures and without sound, as fast as they go and as
+// the desktop makes them (each line is done before the next frame): so its pictures are the
+// film's. Each loop is a new start of the app; what was measured stays in RTC memory over that.
+#define SCENE_MAGIC 0x5CE7E501u
+#define SCENE_KEPT  16      // loops with a line of their own in the summary
+#define SLOW_US     16667   // over a frame of 60 Hz
+static RTC_NOINIT_ATTR struct {
+    uint32_t magic;  // SCENE_MAGIC: this start is the next loop of the same test
+    int      done;   // loops
+    int      worst_us[SCENE_KEPT];
+    int64_t  sum_us, made, slow, left_out;
+    int      top_us, top_loop, top_at;  // the worst of all, in which loop, at which frame of the film
+} kept;
+static struct {
+    bool        on, summed;
+    const char* name;
+    int         from, to, loops;  // frames of the film
+    int64_t     sum_us, sec_us;
+    int         made, slow, left_out, worst_us, worst_at, sec_made, sec_worst, sec_slow;
+} scene;
+static void scene_read(bool have_card) {
+    const bool again = kept.magic == SCENE_MAGIC;
+    kept.magic       = 0;  // a start from the launcher, or after anything else, is a new test
+    if (!again) memset(&kept, 0, sizeof(kept));
+    char  text[64] = "";
+    FILE* f        = have_card ? fopen(DATA_DIR "/scene.txt", "r") : NULL;
+    if (f == NULL) return;
+    const size_t n = fread(text, 1, sizeof(text) - 1, f);
+    fclose(f);
+    text[n] = '\0';
+    float from, to;
+    if (!demo_stretch(text, &from, &to, &scene.loops, &scene.name)) {
+        ESP_LOGW(TAG, "scene.txt: not understood: %s", text);
+        return;
+    }
+    scene.on = true, scene.from = (int)(from * FPS), scene.to = (int)(to * FPS);
+    ESP_LOGI(TAG, "scene %s, %.1f to %.1f s of the film, loop %d of %d", scene.name, (double)from, (double)to, kept.done + 1, scene.loops);
+}
+static void scene_summary(bool stopped) {
+    if (!scene.on || scene.summed) return;
+    scene.summed = true;
+    char each[SCENE_KEPT * 8 + 1] = "", *at = each;
+    for (int i = 0; i < kept.done && i < SCENE_KEPT; i++) at += sprintf(at, " %.2f", kept.worst_us[i] / 1000.0);
+    ESP_LOGI(TAG, "SCENE DONE %s %.1f-%.1f s, %d loops%s: worst %.2f ms (loop %d, at %.2f s), %lld slow of %lld, frame %.2f ms, %lld left out; worst per loop%s", scene.name,
+             scene.from / (double)FPS, scene.to / (double)FPS, kept.done, stopped ? " (stopped)" : "", kept.top_us / 1000.0, kept.top_loop, kept.top_at / (double)FPS,
+             (long long)kept.slow, (long long)kept.made, kept.made > 0 ? kept.sum_us / 1000.0 / kept.made : 0.0, (long long)kept.left_out, each);
+}
+// Each frame of the film in the stretch: how long demo_frame() took, and whether it drew
+static void scene_frame(int film, int64_t took, bool drawn) {
+    if (!drawn) scene.left_out++;
+    else {
+        scene.made++, scene.sec_made++, scene.sum_us += took, scene.sec_us += took;
+        if (took > SLOW_US) scene.slow++, scene.sec_slow++;
+        if (took > scene.worst_us) scene.worst_us = (int)took, scene.worst_at = film;
+        if (took > scene.sec_worst) scene.sec_worst = (int)took;
+    }
+    if ((film + 1 - scene.from) % FPS != 0) return;
+    // to the console only: a line on the card is written 200 ms later, and that costs a picture 3 to 5 ms
+    printf("scene %s %d/%d at %.0f s: frame %.2f ms, worst %.2f, %d slow\n", scene.name, kept.done + 1, scene.loops, (film + 1) / (double)FPS,
+             scene.sec_made > 0 ? scene.sec_us / 1000.0 / scene.sec_made : 0.0, scene.sec_worst / 1000.0, scene.sec_slow);
+    scene.sec_us = 0, scene.sec_made = scene.sec_worst = scene.sec_slow = 0;
+}
+static void scene_loop_done(void) {
+    ESP_LOGI(TAG, "scene %s %d/%d done: %d pictures, frame %.2f ms, worst %.2f at %.2f s, %d slow, %d left out", scene.name, kept.done + 1, scene.loops, scene.made,
+             scene.made > 0 ? scene.sum_us / 1000.0 / scene.made : 0.0, scene.worst_us / 1000.0, scene.worst_at / (double)FPS, scene.slow, scene.left_out);
+    if (kept.done < SCENE_KEPT) kept.worst_us[kept.done] = scene.worst_us;
+    kept.done++;
+    kept.sum_us += scene.sum_us, kept.made += scene.made, kept.slow += scene.slow, kept.left_out += scene.left_out;
+    if (scene.worst_us > kept.top_us) kept.top_us = scene.worst_us, kept.top_loop = kept.done, kept.top_at = scene.worst_at;
+}
+
 // Leave to the launcher in the order the SNES port worked out: nothing is
-// left running that could keep the badge on a light-blue screen.
-static void leave(void) {
+// left running that could keep the badge on a light-blue screen. again: start
+// this app once more (the next loop of a scene's test)
+static void leave_to(bool again) {
+    if (!again) scene_summary(true);
     tpk_crashlog_pause(true);
     ESP_LOGI(TAG, "Leaving");
     tpk_sdlog_flush();
@@ -275,10 +352,15 @@ static void leave(void) {
     if (badge_hid_deinit() == ESP_OK) {
         bsp_power_set_usb_host_boost_enabled(false);
     }
-    ESP_LOGI(TAG, "To the launcher");
+    ESP_LOGI(TAG, "%s", again ? "Again" : "To the launcher");
     tpk_sdlog_flush();
     tpk_sdlog_stop();
-    bsp_device_restart_to_launcher();
+    if (!again) bsp_device_restart_to_launcher();
+    kept.magic = SCENE_MAGIC;
+    esp_restart();  // the bootloader starts this app again: only the launcher's own way clears that
+}
+static void leave(void) {
+    leave_to(false);
 }
 
 void app_main(void) {
@@ -336,13 +418,31 @@ void app_main(void) {
         return;
     }
     tpk_crashlog_watch();
+    scene_read(have_card);
+    // Ways to draw the hotel for less (space.h), to compare: a number for each loop of a scene's test
+    FILE* look = have_card ? fopen(DATA_DIR "/look.txt", "r") : NULL;
+    if (look != NULL) {
+        unsigned bits = 0, n = 0, got;
+        for (int i = 0; fscanf(look, "%i", (int*)&got) == 1; i++, n++)
+            if (i == (scene.on ? kept.done : 0)) bits = got;
+        if (n > 0 && scene.on && kept.done >= (int)n) {  // round again
+            rewind(look);
+            for (int i = 0; fscanf(look, "%i", (int*)&got) == 1; i++)
+                if (i == kept.done % (int)n) bits = got;
+        }
+        fclose(look);
+        space_options(bits);
+        ESP_LOGI(TAG, "look: %u", bits);
+    }
     // it costs pictures and sound while it writes: only when somebody asks, with a file
-    // The file may hold the second to begin at (a heavy scene), else it is the start; it runs 5 s
+    // The file may hold the second to begin at (a heavy scene), else it is the start; it runs 5 s.
+    // In a scene's test it is the second of the film, and only in its first loop
     int   profile_at = -1;
     FILE* asked      = have_card ? fopen(DATA_DIR "/profile.txt", "r") : NULL;
     if (asked != NULL) {
         if (fscanf(asked, "%d", &profile_at) != 1 || profile_at < 0) profile_at = 0;
         fclose(asked);
+        if (scene.on && kept.done > 0) profile_at = -1;
     }
 
     // Picture
@@ -399,6 +499,29 @@ void app_main(void) {
     fade_test();
     demo_init(false);
     int64_t frame_us = 0, sound_us = 0, worst_us = 0;
+    int     film = 0;  // frames of the film
+    if (scene.on) {  // to where the stretch begins: no sound, a picture a second to see it go
+        const int64_t from_us = esp_timer_get_time();
+        demo_headless(true);
+        for (; film < scene.from; film++) {
+            bsp_input_event_t event;
+            while (input != NULL && xQueueReceive(input, &event, 0) == pdTRUE)
+                if (event.type == INPUT_EVENT_TYPE_KEYBOARD || (event.type == INPUT_EVENT_TYPE_NAVIGATION && event.args_navigation.state) ||
+                    (event.type == INPUT_EVENT_TYPE_ACTION && event.args_action.state))
+                    leave();
+            read_console();
+            if (exiting) leave();
+            tpk_crashlog_progress();
+            sound_mix(sound, (int)((rate + FPS / 2) / FPS), (int)rate);
+            uint16_t* pic = film % FPS == FPS - 1 && !tpk_display_picture_busy(pictures[film / FPS % 3]) ? pictures[film / FPS % 3] : NULL;
+            demo_frame(pic);
+            if (pic != NULL) tpk_display_present_async(pic);
+            if (film % 16 == 15) vTaskDelay(1);  // the others on this core get their turn
+        }
+        demo_headless(false);
+        ESP_LOGI(TAG, "scene %s: %.1f s of the film in %.1f s", scene.name, film / (double)FPS, (esp_timer_get_time() - from_us) / 1e6);
+        beat_us = esp_timer_get_time();
+    }
 
     for (;;) {
         // Events: the badge's keys, and what badge_hid posts for a USB keyboard
@@ -411,6 +534,9 @@ void app_main(void) {
             if (event.type == INPUT_EVENT_TYPE_NAVIGATION && event.args_navigation.state &&
                 event.args_navigation.key == BSP_INPUT_NAVIGATION_KEY_ESC) {
                 leave();
+            }
+            if (scene.on && (event.type == INPUT_EVENT_TYPE_KEYBOARD || (event.type == INPUT_EVENT_TYPE_NAVIGATION && event.args_navigation.state))) {
+                leave();  // a key ends the test
             }
             read_key(&event);
         }
@@ -459,32 +585,45 @@ void app_main(void) {
         if (took > worst_us) worst_us = took;
         if (pic != NULL) tpk_display_present_async(pic);
         show_leds();
+        if (scene.on) {
+            scene_frame(film, took, pic != NULL);
+            if (film + 1 >= scene.to) {
+                scene_loop_done();
+                if (scene.loops == 0 || kept.done < scene.loops) leave_to(true);
+                scene_summary(false);
+                leave();
+            }
+        }
         frame++;
+        film++;
         made++;
 
         const int64_t now = esp_timer_get_time();
-        if (profile_at >= 0 && now - start_us >= (int64_t)profile_at * 1000000) {
-            ESP_LOGI(TAG, "profile: from second %d, 5 s", profile_at);
+        const bool    profile_now = scene.on ? film >= profile_at * FPS : now - start_us >= (int64_t)profile_at * 1000000;
+        if (profile_at >= 0 && profile_now) {
+            ESP_LOGI(TAG, "profile: from second %d%s, 5 s", profile_at, scene.on ? " of the film" : "");
             tpk_profiler_start(xTaskGetCurrentTaskHandle(), xPortGetCoreID());
             profiling = true, profile_at = -1, profile_began = now;
         } else if (profiling && now - profile_began > 5000000) {
             profiling = false;
             tpk_profiler_stop(DATA_DIR "/profile.bin");
         }
-        if (now - beat_us >= 5000000) {
+        // The beat goes to the console only: on the card its write took 3 to 5 ms from a picture
+#define BEAT(F, ...) printf("I (%lu) %s: " F "\n", (unsigned long)esp_log_timestamp(), TAG, __VA_ARGS__)
+        if (now - beat_us >= 5000000 && !scene.on) {
             tpk_display_stats_t shown;
             tpk_display_get_stats(&shown);
             uint32_t underruns, consumed;
             tpk_audio_ring_stats(&underruns, &consumed);
             const float secs = (now - beat_us) / 1e6f;
-            ESP_LOGI(TAG,
+            BEAT(
                      "%.1f frames/s made, %.1f shown, %lu replaced, %lu flips without signal; ring %lu, %lu "
                      "underruns; internal %u free, PSRAM %u free",
                      made / secs, (shown.presented - last_shown) / secs, (unsigned long)shown.replaced,
                      (unsigned long)shown.signal_timeouts, (unsigned long)tpk_audio_ring_level(),
                      (unsigned long)underruns, (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
                      (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
-            ESP_LOGI(TAG, "DEMO at %d s: frame %.2f ms, worst %.2f; sound %.2f ms, volume %d", (int)((now - start_us) / 1000000), frame_us / 1000.0f / made, worst_us / 1000.0f,
+            BEAT("DEMO at %d s: frame %.2f ms, worst %.2f; sound %.2f ms, volume %d", (int)((now - start_us) / 1000000), frame_us / 1000.0f / made, worst_us / 1000.0f,
                      sound_us / 1000.0f / made, tpk_audio_get_volume());
             frame_us = sound_us = worst_us = 0;
             last_shown = shown.presented;

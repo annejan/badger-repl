@@ -201,6 +201,82 @@ At rest (film 179.9 on) and outside the scene the pictures are the same to the b
 (desktop: 166, 179.9, 180, 180.5, 181, 182, 185, 190, 200; and 20, 60, 140, 165 against
 HEAD). 175 to 185 are still close to the frame: 16.5 ms at worst at 180.
 
+### One scene on the badge (2026-12-21)
+
+The human: "it must be easy to test on the badge without going through the whole demo
+every time". With `/sd/badger/scene.txt` on the card the app plays only a part of the film,
+again and again. The file holds one line: `NAME [FROM TO [LOOPS]]` or `FROM TO [LOOPS]`, in
+seconds of the film (the badge's "DEMO at" is about 4 s more). Names: `hotel` (166 to 186),
+`tunnel` (151 to 168), `end` (180 to 240). LOOPS is 3 if not given; 0 is until a key. For
+example `hotel 176 181 4` is the heaviest part of the hotel, four times.
+
+- The app goes through the film up to FROM as fast as it can, with no pictures on the screen
+  (one a second) and no sound out, but with all of the film's state: Python, the world, the
+  sound's place. About 33 s for 166 s of the film. Then it plays to TO as always.
+- At TO it starts again with `esp_restart()`: a new start, the same state. What it measured
+  stays in RTC memory (`kept` in `main/main.c`).
+- Each second of the film: `scene hotel 2/4 at 178 s: frame 15.89 ms, worst 16.40, 0 slow`
+  (a slow picture is more than 16.7 ms). Each loop: `scene hotel 2/4 done: ...`. At the end
+  one line to wait for: `SCENE DONE hotel 176.0-181.0 s, 4 loops: worst ... ; worst per loop
+  ...`. Then the app goes to the launcher. A key stops it, with the same line and `(stopped)`.
+- These lines go only to the USB console, not to the card: a line on the card is written
+  200 ms later, and that took 3 to 5 ms from a picture.
+- `/sd/badger/profile.txt` works with it: its second is then a second of the film, in the
+  first loop only.
+- `/sd/badger/look.txt`: numbers, one for each loop (again from the start when there are more
+  loops): the looks below, to measure them side by side.
+- Without the file nothing changes. The desktop has the same: `desktop/badger --scene "hotel"
+  [SECONDS out.ppm ...]`, `--scene "hotel 166 186" --video v.raw a.raw`, `--scene "hotel"
+  --frames` (the time of each picture), and `BADGER_LOOK=N` for a look. Its pictures are the
+  same to the byte as the whole film's at the same second.
+
+To make that true, a picture that is not drawn (`demo_frame(NULL)`, also when the badge is
+late) now changes the state as a drawn one does: the terminal's fade and cursor, the cave's
+clock, the snake's dice, the grains in the world. Before, the hotel was another one after a
+skipped picture.
+
+On the badge (the console, with the scene file):
+
+| | 177 s | 178 s | 179 s | worst picture |
+|---|---|---|---|---|
+| HEAD, the log on the card | 15 to 16 | 15.5 | 15.5 | 18.4 (at 171.2), 7 slow in 2 loops |
+| now, as the human sees it | 14.5 | 15.9 | 15.3 | 16.4 (178.3), 0 slow in 3 loops |
+| now, look 3 | 13.1 | 14.4 | 14.4 | 15.2 (179.6, the hand-off), 0 slow |
+
+(Average of each second in ms.) The spikes of 18 to 19 ms at 171.2, 175 and 180 were log lines
+written to the card, and the outlier at "DEMO at" 185 in the whole film is most likely one
+too: the heartbeat line each 5 s still goes to the card there.
+
+The pop-in at the end (the human, 2026-12-21: "there is a bit of pop-in there"):
+- The drawing came at once when the faces went (at r 0.97): before, all that was behind a
+  face was not drawn. Now it is drawn dark behind them, and brighter as we come to rest
+  (`zl.through`), so the drawing is all there when the faces go.
+- The lines on a wall came and went one by one, each with its own distance: now the distance
+  of the middle of its wall (`wall_of`), so all the windows of a wall come together.
+These cost about 0.5 ms a picture at 178 s. A video: before on the left, now on the right.
+
+Not one pixel changes with: the entrance's sticks use the end of the last one (the most go one
+after another), the end's poses are measured once at the start (`tops()` in `finale_take()`
+was 3 ms on the badge, in the picture of the hand-off), and a soft line of 3 of 32 or less is
+not drawn (it gave no pixel). Not of use: a mask of what the faces covered, so that the sky
+and the ground are not drawn under them: slower on the badge (17.8 ms at 178 s and not 16.3).
+
+The looks to choose from (`look.txt`, `BADGER_LOOK`, `space_options()`), not on in the film:
+
+| look | what | worst (badge) |
+|---|---|---|
+| 0 | as now | 16.4 |
+| 1 | no glow on the sign and stars in the flight | 15.8 |
+| 2 | half of the ground's lines, always | 15.8 |
+| 3 | 1 and 2 | 15.0 in the hotel, 15.2 at the hand-off |
+| 4 | the fine lines of the walls from 4 pixels apart (2.5) | not measured alone |
+| 7 | 1, 2 and 4 | 15.2 |
+
+**Chosen (the human, 2026-12-22, of the A/B videos: "I don't see any differences")**: look 3,
+no glow in the flight and half the ground lines, is the film's own now (`options` in
+space.c). And the 5 s beat ("DEMO at") goes to the USB console only, with printf: written to
+the card it cost a picture 3 to 5 ms.
+
 ## The two are badge.team's mascots
 
 The human, 2026-12-20: "see our logos . .", with the logo (`ref/badgeteam-logo.png`,
@@ -584,9 +660,11 @@ lines.txt`, or a line with `!` before it on the badge's USB console.
 ### Questions for the human
 
 1. The words by Claude: "10", a heart, "your turn" (first badge); "treasure!"; the text
-   of `import this`; on the SHA2017 "Snakestone", "Please do not dig.", `b.energy`.
+   of `import this` (approved: the human, 2026-12-21, "hij is leuk :-)"); on the SHA2017 "Snakestone", "Please do not dig.", `b.energy`.
 2. `[badger, badger, badger]` and one mushroom: clear enough, or too much?
-3. "Check-out is never" is out, everywhere (the human, 2026-12-20: "lame"). The word SLAM and
+3. "Check-out is never" is out, everywhere (the human, 2026-12-20: "lame"). So is "have you
+   tried turning it OFF AND ON?" in the dark (2026-12-21: "goedkoop en lame"): now "did we
+   reverse the polarity of... ALL THE LEDS?", after the human's own line (`wake.c`). The word SLAM and
    the eyes in the dark are still after the Hacker Hotel 2020 comic; that badge's fault sign
    (red eyes, red diamond) as a joke: fine with its makers?
 4. Disobey 2020: where is its RIGHT button?
@@ -744,3 +822,19 @@ One bullet each: what, the source, "Badge: yes/no", "Belongs: <file>".
   buffer in internal RAM instead of PSRAM gave nothing more, and the internal heap is in
   pieces (largest block 63 KB of 139 KB free). Source: this project, the hotel, 2026-12-21.
   Badge: yes. Belongs: performance.md.
+- To test one part of a long film on the badge: a file on the card names the part; the app goes
+  through the film up to it with no pictures and no sound out (the film's state stays right), plays the
+  part, and starts again with `esp_restart()` (the app's own slot) for the next loop; what it measured stays in
+  an `RTC_NOINIT_ATTR` struct with a magic number. One line at the end for `console_read until`. Source:
+  `main/main.c` (`scene.txt`). Badge: yes. Belongs: `references/unattended.md`.
+- A picture that is skipped must change the state as a drawn one does (counters, clocks, dice): if not, a
+  film that skips is another film, and a test from the middle shows other pictures. Find it on the desktop:
+  start from many places with skipped pictures before, and compare with the whole film byte for byte.
+  Source: `src/demo.c`, `src/term.c`, `src/cave.c`. Badge: no. Belongs: `references/unattended.md`.
+- A log line to the SD card took 3 to 5 ms from a picture 200 ms after it was written (the log task
+  writes and syncs then). In a measurement, write per-second lines only to the USB console. Source:
+  `port-kit/components/tpk_sdlog`, `main/main.c`. Badge: yes. Belongs: `references/conventions.md`.
+- On the P4 a mask that skips the pixels under near faces (a bit for each pixel) was
+  slower than drawing the sky and ground under them: the test for each pixel and run cost more than the
+  PSRAM writes it saved. Measure such a change on the badge. Source: `src/space.c`.
+  Badge: yes. Belongs: `references/conventions.md`.
