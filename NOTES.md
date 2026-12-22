@@ -277,6 +277,66 @@ no glow in the flight and half the ground lines, is the film's own now (`options
 space.c). And the 5 s beat ("DEMO at") goes to the USB console only, with printf: written to
 the card it cost a picture 3 to 5 ms.
 
+### The hotel from photos (2026-12-22)
+
+The human, 2026-12-22: "and possibly work on the model from pictures on the internets". The
+3D BAG has the blocks of the complex but not what their walls look like, so every wall had the
+same rows of windows. Photos on the internet show what each wing is. They are only a reference:
+no photo is in the repository. The wings were matched to the photos with the aerial photo of PDOK
+(the outlines of the 3D BAG over it) and with the dunes, the street and the lighthouse in each
+photo. `tools/hotel_depth.py` now writes a look for each wall (`hotel_wall_look`), and
+`looks_new()` in `src/space.c` draws it, in the same yellow lines on dark faces:
+
+| wing (height) | what the photos show | now |
+|---|---|---|
+| the rooms on the dunes, west (18 m) | galleries along the whole wall with blue posts in front, a floor of glass on the ground, two plain floors at the top, a brick stair tower with a glass shaft | galleries (the front edge of each floor, the rail, its ends) and posts in front, 1.5 m out, on the long walls; two plain floors |
+| the rooms on the courtyard, middle (20 m) | galleries on the courtyard; the gallery that a room opens onto | galleries, one plain floor |
+| the rooms by the street, east (20 m) | on the street side: balconies two rooms wide, one floor this way and the next that way; on the courtyard side: galleries | staggered balconies (1.2 m out) on the east wall, galleries on the west wall |
+| beside the entrance, south (10 m) | brick, with pairs of tall narrow windows, as the drawing's blank wall left of the entrance | a pair of tall slits in each bay of 4.5 m |
+| the halls in the middle (10 m): theatre, bowling, pool | clad, no windows | panels: a seam each 1.5 m, a band under the roof's edge |
+| the kitchen and stores, north (6 m) | no photo | as before: two floors of windows |
+
+The ends of the room wings (walls shorter than 18 m) keep their rows of windows. Rooms are 3.6 m
+wide. The rails are fine lines (as the sills: only near, and gone on the way back); the front edges
+of galleries and balconies are seen from afar, as the floor lines. 4279 sticks in all now (4523
+before); the wings have 1677 (1921).
+
+Sources (seen 2026-12-22):
+- the hotel's site, https://www.zuiderduin.nl/en/ : the entrance (its photo "zuiderduin entree
+  2017": the brick wall with tall windows left of it) and a drone photo of the coast
+- HolidayCheck's guests' photos, https://www.holidaycheck.de/hm/bilder-videos-hotel-zuiderduin/92506588-64b2-35f2-8ac3-57e65991bc87 :
+  the staggered balconies (photo f05cacab-a6fa-38d0-9467-956964df0d61) and the dune side with the
+  glass stair (1040d875-f377-4289-b103-6355def5a496)
+- Tripadvisor, https://media-cdn.tripadvisor.com/media/photo-s/11/ea/43/19/buitenkant-hotel.jpg :
+  the entrance with the street-side room wing behind it
+- Egmond's tourist site, https://www.egmond.nl/de-de/hotel-zuiderduin-65ce574c23162f6eaffe0932 (its
+  photo 6.jpeg): the brick wing and the clad hall behind it
+- a guest's video "Hotel Zuiderduin Egmond aan Zee (NL) 2022-03",
+  https://www.youtube.com/watch?v=KuX6HOrazQs : the gallery and the courtyard (1:08 to 1:14), the
+  floor plan (2:10), the dune side (4:34 to 4:46)
+- OpenStreetMap way 275001576: building=hotel, building:levels 5, roof:levels 1, 1965
+- PDOK's aerial photo (Actueel_orthoHR, https://service.pdok.nl/hwh/luchtfotorgb/wms/v1_0), to match
+  the wings of the 3D BAG to the photos
+
+Not done: the courtyard between the two room wings on the street has a low wing with tiled roofs
+and a glass roof (the video at 1:08). It is not in the 3D BAG's model of this building. The
+rounded ends of the galleries on the dunes are straight here.
+
+What changed only shows in the flight: desktop, the pictures differ from 166.7 to 179.0 s; at
+rest and outside the stretch they are the same to the byte (20, 60, 140, 150, 160, 165, 166,
+179.9, 180, 181, 185, 190, 200, 230). On the badge (scene mode, look 3, the same hour, HEAD and
+now one after the other):
+
+| | 167 to 177 s, 2 loops | 176 to 181 s, 3 loops |
+|---|---|---|
+| HEAD | frame 12.02 ms, worst 14.54 (171.3) | frame 12.59 ms, worst 15.26 (179.58), per loop 15.26 15.01 15.11 |
+| now | frame 11.79 ms, worst 14.52 (177.0) | frame 12.84 to 12.89 ms, worst 15.21 and 15.46 (179.58 and 179.92), per loop 15.21 15.17 15.21 and 15.20 15.46 15.15 |
+
+The worst pictures are at the hand-off, which did not change; in the flight the seconds are the same
+or up to 0.5 ms faster (177 s: 12.6 to 13.2 ms, HEAD 13.2 to 13.6). From start to start the seconds
+179 and 180 come out in one of two ways (13.7 and 9.5 ms, or 10.7 and 10.7), in both builds: the
+average of the stretch moves with it.
+
 ## The two are badge.team's mascots
 
 The human, 2026-12-20: "see our logos . .", with the logo (`ref/badgeteam-logo.png`,
@@ -931,3 +991,21 @@ One bullet each: what, the source, "Badge: yes/no", "Belongs: <file>".
   slower than drawing the sky and ground under them: the test for each pixel and run cost more than the
   PSRAM writes it saved. Measure such a change on the badge. Source: `src/space.c`.
   Badge: yes. Belongs: `references/conventions.md`.
+- To draw a real building after photos without copying them: match each block of the open 3D
+  model to the photos first, with the aerial photo of the place (PDOK's WMS, the blocks' outlines
+  over it) and what each photo shows around it (dunes, a street, a lighthouse). A guest's video on
+  YouTube gave more than the photo sites: a walk around, the view from a gallery, a floor plan
+  (`yt-dlp --js-runtimes node`, frames each 2 s, a contact sheet). Then write one look per wall in
+  the model's data, not per block: the same block had balconies on the street and galleries on the
+  courtyard. Source: `tools/hotel_depth.py` (`LOOKS`), NOTES "The hotel from photos". Badge: no.
+  Belongs: `references/conventions.md`.
+- Two sessions share one working tree: a scene that starts later in the film moved when another
+  session changed an earlier scene, so the before and after pictures did not match. Build both from
+  a copy of HEAD (`git archive HEAD src desktop`) with only one's own files in the second, and the
+  firmware for HEAD in a copy of the tree, never by stashing in the shared one. Source: this
+  project, 2026-12-22. Badge: no. Belongs: port-game, delegating to sub-agents.
+- Measure HEAD and the change on the badge in the same hour, more than one start each: here the
+  same build gave two patterns of per-second times from start to start (13.7 and 9.5 ms, or 10.7
+  and 10.7) at the same place in the film. One start of each would have shown a regression that
+  was not there. Source: this project, the hotel, 2026-12-22. Badge: yes. Belongs:
+  `port-game` `references/symptoms/6-slow.md`.

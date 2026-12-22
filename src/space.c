@@ -1205,8 +1205,13 @@ void space_papers(void) {
 // How far each grain is comes from the real building (tools/hotel_depth.py): Hotel Zuiderduin, whose
 // rounded corner the drawing shows. Its block is the body; the drawing has more than the block: those get their own
 enum { H_WALL, H_SIGN, H_STAR, H_DOOR, H_BALL, H_TREE, H_FENCE, H_BACK, H_ROOF, H_KINDS };
-// The rest of the hotel is drawn as the drawing is: its edges, and finer things that only show near
-enum { W_EDGE = H_KINDS, W_FLOOR, W_PANE, W_BRICK, W_SLAB, W_BAY };
+// The rest of the hotel is drawn as the drawing is: its edges, and finer things that only show near.
+// Rails and the front edges of balconies (ledges) stand out from the wall; seams are the joints of panels
+enum { W_EDGE = H_KINDS, W_FLOOR, W_PANE, W_BRICK, W_SLAB, W_BAY, W_RAIL, W_LEDGE, W_SEAM };
+// What a wall looks like, from photos (tools/hotel_depth.py, hotel_wall_look): rows of windows; galleries
+// with posts in front (the rooms on the dunes and on the courtyard); balconies, one floor this way and the
+// next that way (the rooms by the street); tall narrow windows in brick (beside the entrance); panels (the halls)
+enum { LOOK_WINDOWS, LOOK_GALLERY, LOOK_BALCONIES, LOOK_SLITS, LOOK_PANELS };
 typedef struct {
     int16_t x0, y0, z0, x1, y1, z1;  // pixels of the drawing, from the middle of the block; y goes down, z to the front
     uint8_t kind, luck;
@@ -1339,6 +1344,73 @@ static float metre_at(float z) {  // across or up, at this depth: as the drawing
     const float front = HOTEL_FOCAL / METRE, ahead = front + (FRONT - z) / METRE;  // metres from that eye
     return METRE * front * (LENS + FRONT - z) / (ahead * LENS);
 }
+// A wall, to put lines on it in metres: along it (0 to 1), up from the ground and out of it
+typedef struct {
+    const wing_t *a, *b;
+    float         dx, dz, ox, oz, high;  // along it; a metre out of it; how high
+} wall_t;
+static void wall_line(const wall_t* w, float s0, float h0, float o0, float s1, float h1, float o1, int kind) {
+    const wing_t *a = w->a, *b = w->b;
+    wing_new(a->x + w->dx * s0 + w->ox * o0, (a->top + (b->top - a->top) * s0) * h0 / w->high, a->z + w->dz * s0 + w->oz * o0,
+             a->x + w->dx * s1 + w->ox * o1, (a->top + (b->top - a->top) * s1) * h1 / w->high, a->z + w->dz * s1 + w->oz * o1, kind, a->nx, a->nz);
+}
+// A balcony or a gallery from S0 to S1 on the floor at H metres: the front of its floor, its rail and the rail's ends
+static void balcony(const wall_t* w, float s0, float s1, float h, float deep) {
+    wall_line(w, s0, h, deep, s1, h, deep, W_LEDGE);
+    wall_line(w, s0, h + 1, deep, s1, h + 1, deep, W_RAIL);
+    wall_line(w, s0, h + 1, 0, s0, h + 1, deep, W_RAIL), wall_line(w, s1, h + 1, 0, s1, h + 1, deep, W_RAIL);
+}
+// The walls that the photos show other than with rows of windows. Base: where the wall begins, in metres
+// (on the ground or on a lower roof); plain: how many floors at the top have no galleries
+static void looks_new(const wall_t* w, int look, int plain, float long_m, float base) {
+    const float high = w->high;
+    if (look == LOOK_PANELS) {  // the halls: panels from the ground up, and a band under the roof's edge
+        const int n = (int)(long_m / 1.5f + 0.5f);
+        for (int i = 1; i < n; i++) wall_line(w, (float)i / (float)n, base, 0, (float)i / (float)n, high - 1.2f, 0, W_SEAM);
+        wall_line(w, 0, high - 1.2f, 0, 1, high - 1.2f, 0, W_LEDGE);
+        return;
+    }
+    if (look == LOOK_SLITS) {  // brick, as the drawing's wall beside the entrance: a pair of tall narrow windows in each bay
+        const int   bays = (int)fmaxf(1, long_m / 4.5f + 0.5f);
+        const float lo = base + 1, hi = high - 1.4f, e[4] = {-0.95f, -0.45f, 0.45f, 0.95f};  // metres from the middle of the bay
+        for (int i = 0; i < bays && lo < hi; i++)
+            for (int k = 0; k < 4; k++) {
+                const float s = ((float)i + 0.5f) / (float)bays + e[k] / long_m;
+                wall_line(w, s, lo, 0, s, hi, 0, k == 0 || k == 3 ? W_BAY : W_PANE);
+            }
+        return;
+    }
+    // Rooms: a floor of glass on the ground, then floors of rooms 3.6 m wide with galleries or balconies, and
+    // plain floors at the top
+    const int   floors = (int)fmaxf(1, (high - 0.6f) / 3 + 0.5f), bays = (int)fmaxf(1, long_m / 3.6f + 0.5f), last = floors - 1 - plain;
+    const float storey = (high - 0.6f) / (float)floors, deep = 1.5f;  // a gallery is so deep
+    float       lo = 2 * high, hi = 0;  // the windows: from the lowest to the highest
+    for (int f = 0; f < floors; f++) {
+        const float at = (float)f * storey, sill = f ? at + 0.28f * storey : at + 0.1f, head = at + 0.84f * storey;
+        if (sill < base) continue;  // it stands on a lower roof here
+        wall_line(w, 0, head, 0, 1, head, 0, W_FLOOR);
+        lo = fminf(lo, sill), hi = fmaxf(hi, head);
+        if (f == 0) continue;
+        if (f > last) {  // plain: a row of windows
+            wall_line(w, 0, sill, 0, 1, sill, 0, W_FLOOR), wall_line(w, 0, at, 0, 1, at, 0, W_SLAB);
+            continue;
+        }
+        if (look == LOOK_GALLERY) {
+            balcony(w, 0.01f, 0.99f, at, deep);
+            continue;
+        }
+        wall_line(w, 0, at, 0, 1, at, 0, W_SLAB);  // between the balconies, two rooms wide, half of that further on the next floor
+        for (float i = (float)(f & 1) * 1.5f; i + 2 <= (float)bays; i += 3) balcony(w, (i + 0.1f) / (float)bays, (i + 1.9f) / (float)bays, at, 1.2f);
+    }
+    if (lo >= hi) return;
+    const float top = (float)last * storey + 1;  // the posts of the galleries: from the ground to the highest rail
+    for (int i = 0; i <= bays; i++) {
+        const float s = fminf(fmaxf((float)i / (float)bays, 0.01f), 0.99f);
+        if (look == LOOK_GALLERY && last >= 1 && top > base) wall_line(w, s, base, deep, s, top, deep, W_BAY);
+        else if (i > 0 && i < bays) wall_line(w, s, lo, 0, s, hi, 0, W_BAY);
+        if (i < bays) wall_line(w, ((float)i + 0.4f) / (float)bays, lo, 0, ((float)i + 0.4f) / (float)bays, hi, 0, W_PANE);  // a door and a window
+    }
+}
 static void wings_make(void) {
     float lo_x = 1e9f, hi_x = -1e9f, lo_z = 1e9f, hi_z = -1e9f;
     for (int w = 0, from = 0; w < HOTEL_WINGS; from = hotel_wing_end[w++]) {
@@ -1367,6 +1439,13 @@ static void wings_make(void) {
 #define UP(S, Q0, Q1, KIND) wing_new(a->x + dx * (S), (a->top + (b->top - a->top) * (S)) * (Q0), a->z + dz * (S), a->x + dx * (S), (a->top + (b->top - a->top) * (S)) * (Q1), a->z + dz * (S), KIND, a->nx, a->nz)
             ALONG(rim, rim, W_EDGE);
             UP(0, on, 1, W_EDGE);  // its corner
+            const int look = hotel_wall_look[from + k] & 15, plain = hotel_wall_look[from + k] >> 4;
+            if (look != LOOK_WINDOWS && long_m >= 4.5f) {
+                const float  nmx = (turn > 0 ? mz : -mz) / long_m, nmz = (turn > 0 ? -mx : mx) / long_m;  // out of the wall, in metres
+                const wall_t wl = {a, b, dx, dz, nmx * m, nmz * METRE, high};
+                looks_new(&wl, look, plain, long_m, high * on);
+                continue;
+            }
             if (long_m < 4.5f) {  // too narrow for windows: bricks, as on the drawing's blank wall
                 for (float h = high * on + 0.6f; h < high - 0.7f; h += 0.6f) ALONG(h / high, h / high, W_BRICK);
                 continue;
@@ -1610,7 +1689,7 @@ static void wing_faces(const cam_t* c, int w) {
 // how much of the windows there is (sills, heads, panes); without them the floors and bays are left. They
 // are not there near either: so many lines would be too many for a picture
 PLAT_HOT static void wing_lines(const cam_t* c, int w, const uint16_t shade[8][4], uint16_t dim, float fine) {
-    static const float apart[6] = {0, 1.3f, 1, 0.6f, 3, 3.4f};  // metres to the next one: edges, floors, panes, bricks; from afar floors and bays
+    static const float apart[9] = {0, 1.3f, 1, 0.6f, 3, 3.4f, 1, 3, 1.5f};  // metres to the next one: edges, floors, panes, bricks; from afar floors and bays; rails, ledges, seams
     const float least = options & SPACE_SPARSE ? 4.f : 2.5f;  // pixels to the next line, at least
     // How near each wall is, at its middle: all of a wall's windows come and go together, not some of them
     const int from = w ? hotel_wing_end[w - 1] : 0, to = hotel_wing_end[w];
@@ -1625,14 +1704,15 @@ PLAT_HOT static void wing_lines(const cam_t* c, int w, const uint16_t shade[8][4
         if (facing < 0) continue;  // it looks away
         const int order = (p->luck << 1) + 120;
         if (order > c->lit && ((unsigned)p->luck + tick) % 23 != 0) continue;  // not yet: only a shimmer
-        if (fine <= 0 && (p->kind == W_FLOOR || p->kind == W_PANE)) continue;
+        const bool fine_one = p->kind == W_FLOOR || p->kind == W_PANE || p->kind == W_RAIL;  // a window's or a rail's: only near, and not on the way back
+        if (fine <= 0 && fine_one) continue;
         spot_t a = cam_toz(c, (float)p->x0, (float)p->y0, (float)p->z0, &zl.a), b;
         int    level = 7;
         if (p->kind != W_EDGE) {  // pixels a metre there: 1/d says how far it is; then how far to the next one
             const float iz = near[wall_of[i - wing_from]];
             float       ppm = (METRE * 0.9f * LENS / ZK) * v.k * iz;
-            if (p->kind == W_PANE || p->kind == W_BAY) ppm *= fminf(1, facing * iz / (127 * ZK));  // side by side: closer as we see the wall more from the side
-            const float px = apart[p->kind - W_EDGE] * ppm, fade = clampf((px - least) / 3.5f, 0, 1) * (p->kind == W_FLOOR || p->kind == W_PANE ? fine * clampf((NEAR_PX - px) / 6, 0, 1) : 1);
+            if (p->kind == W_PANE || p->kind == W_BAY || p->kind == W_SEAM) ppm *= fminf(1, facing * iz / (127 * ZK));  // side by side: closer as we see the wall more from the side
+            const float px = apart[p->kind - W_EDGE] * ppm, fade = clampf((px - least) / 3.5f, 0, 1) * (fine_one ? fine * clampf((NEAR_PX - px) / 6, 0, 1) : 1);
             const float px_floor = apart[W_FLOOR - W_EDGE] * ppm, floors = clampf((px_floor - least) / 3.5f, 0, 1) * fine * clampf((NEAR_PX - px_floor) / 6, 0, 1);
             const float seen = p->kind == W_SLAB ? fade - floors : fade;  // from afar, and near, where the windows are not
             if (seen <= 0) continue;

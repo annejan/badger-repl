@@ -317,6 +317,34 @@ def ears(p):  # the roof in triangles: cut off one ear after the other
     return out if turn else [tuple(len(p) - 1 - i for i in t) for t in out]  # the corners as they were
 
 
+# What each wall looks like, from photos of the hotel (NOTES.md, "The hotel from photos"); the 3D BAG
+# has only the blocks. The wings by the middle of their roofs (RD), what is in them, and their walls:
+WINDOWS, GALLERY, BALCONIES, SLITS, PANELS = range(5)  # as in src/space.c
+LOOKS = [  # middle, what, the look of its walls, how many floors at the top have no galleries
+    ((103225, 514666), "the kitchen and stores to the north, two floors", WINDOWS, 0),
+    ((103243, 514637), "a low part between them", WINDOWS, 0),
+    ((103333, 514604), "brick, as left of the entrance: tall narrow windows", SLITS, 0),
+    ((103254, 514620), "the halls: theatre, bowling, pool; clad, no windows", PANELS, 0),
+    ((103216, 514629), "rooms on the dunes: galleries with blue posts, two plain floors on top", GALLERY, 2),
+    ((103353, 514620), "rooms by the street: balconies one floor this way, the next that way", BALCONIES, 1),
+    ((103291, 514622), "rooms on the courtyard: galleries", GALLERY, 1),
+]
+
+
+def looks(p, h, on):  # the look of each wall of a wing
+    middle = p.mean(0)
+    _, what, look, plain = min(LOOKS, key=lambda m: np.linalg.norm(np.array(m[0]) - middle))
+    out = []
+    for (a, b), o in zip(zip(p, np.roll(p, -1, 0)), on):
+        side = np.array([b[1] - a[1], a[0] - b[0]]) / np.linalg.norm(b - a)  # outward
+        k = look
+        if look in (GALLERY, BALCONIES):  # rooms: their long sides only; the street side of the east one has balconies, its courtyard side galleries
+            k = WINDOWS if np.linalg.norm(b - a) < 18 else BALCONIES if look == BALCONIES and side[0] > 0.7 else GALLERY
+        out.append(k | plain << 4)
+    return out
+
+
+wall_look = [k for p, h, on in wings for k in looks(p, h, on)]
 wing_corners, wing_end, wing_tri, wing_tri_end = [], [], [], []
 for p, h, on in wings:
     wing_tri += ears(p)
@@ -369,6 +397,9 @@ out.write_text(
     + "".join("    " + ", ".join(f"{{{num(t)}}}" for t in wing_tri[i : i + 8]) + ",\n" for i in range(0, len(wing_tri), 8))
     + "};\n"
     f"static const uint8_t hotel_wing_tri_end[HOTEL_WINGS] = {{{num(wing_tri_end)}}};\n"
+    "// the look of each wall, from photos: windows, galleries, balconies, tall slits, panels (src/space.c);\n"
+    "// times 16: how many floors at the top have no galleries\n"
+    f"static const uint8_t hotel_wall_look[{len(wall_look)}] = {{\n{line(wall_look, 16)}}};\n"
 )
 print(f"{len(grains)} grains, {int(hit[bits].sum())} on the model; a metre is {K:.2f} pixels; front {FRONT}, middle {MIDDLE}, "
       f"horizon {HORIZON:.1f}, {len(corners)} corners")

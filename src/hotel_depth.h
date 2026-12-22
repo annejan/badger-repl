@@ -913,3 +913,13 @@ static const uint8_t hotel_wing_tri[80][3] = {
     {11, 2, 3}, {11, 3, 4}, {11, 4, 5}, {5, 6, 7}, {11, 5, 7}, {7, 8, 9}, {11, 7, 9}, {9, 10, 11},
 };
 static const uint8_t hotel_wing_tri_end[HOTEL_WINGS] = {10, 14, 24, 49, 64, 70, 80};
+// the look of each wall, from photos: windows, galleries, balconies, tall slits, panels (src/space.c);
+// times 16: how many floors at the top have no galleries
+static const uint8_t hotel_wall_look[94] = {
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 4, 4,
+    4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4,
+    4, 4, 4, 4, 4, 4, 4, 4, 4, 32, 32, 32, 32, 32, 33, 32,
+    32, 32, 32, 32, 32, 33, 32, 32, 33, 33, 17, 16, 16, 16, 16, 16,
+    18, 17, 16, 17, 16, 16, 16, 16, 16, 16, 17, 16, 17, 17,
+};
