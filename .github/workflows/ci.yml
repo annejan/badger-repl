@@ -100,7 +100,7 @@ jobs:
           sudo apt-get install -y --no-install-recommends gcc-riscv64-unknown-elf libnewlib-dev
       - run: make -C firmware/tools/emu
       - run: make -C starfish sim
-      - run: make -C starfish test  # the wire test skips itself below HH_API_VERSION 10
+      - run: make -C starfish test  # the wire test skips itself without a UART for apps (#96)
 
   esp-idf:
     name: Build ${{ matrix.name }}

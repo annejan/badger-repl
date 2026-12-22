@@ -4,9 +4,8 @@
 """The star's app on the firmware's emulator, with the test as the Tanmatsu on the wire (../src/line.h)."""
 import os, re, sys, tempfile, time
 firmware, app = sys.argv[1:]
-version = int(re.search(r"#define HH_API_VERSION (\d+)", open(firmware + "/apps/hhapp.h").read())[1])
-if version < 10:
-    sys.exit(print("skipped: this firmware gives apps no UART (app API %d, wants 10)" % version))
+if "HH_UART_BUFFER" not in open(firmware + "/apps/hhapp.h").read():  # pull request #96; API 10 went to HH_ANIMATION
+    sys.exit(print("skipped: this firmware gives apps no UART"))
 sys.path.insert(0, firmware + "/tools/emu")
 import headless
 TURN, ANSWER, TANMATSU, MCH2022, STAR = 4, 5, 1, 2, 4

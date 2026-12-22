@@ -14,7 +14,7 @@ static const hh_api_t* hh;
 bool wire_read(uint8_t* byte);
 void wire_write(const uint8_t* bytes, int n);
 static void wire_open(void) {}
-#elif HH_API_VERSION >= 10  // J3: pin 1 in, pin 2 back, on the wire that all badges share
+#elif defined(HH_UART_BUFFER)  // J3: pin 1 in, pin 2 back, on the wire that all badges share (API 10 went to HH_ANIMATION upstream)
 static uint8_t wire_in[HH_UART_BUFFER(127)];
 static void wire_open(void) { hh->uart_open(115200, HH_UART_8N1 | HH_UART_OPEN_DRAIN, wire_in, sizeof(wire_in)); }
 static bool wire_read(uint8_t* byte) {
