@@ -672,11 +672,12 @@ bool history_fill(int back, int part) {
         pocket(G_WATER, 250, 378, 46, 13, 70, -0.12f);
     }
     if (part == Y2024) {
-        name("2024", 26, 428, 3, G_STONE), name("HACKER", 26, 458, 2, G_BONE), name("HOTEL", 34, 476, 2, G_BONE), name("WICCON", 234, 560, 2, G_BONE);
+        name("2024", 26, 428, 3, G_STONE), name("HACKER", 26, 458, 2, G_BONE), name("HOTEL", 34, 476, 2, G_BONE), name("WICCON", 262, 516, 2, G_BONE);
         pocket(G_SAND, 157, 507, 39, 11, 90, 0.3f);
     }
-    fossil(part, TELEGRAPH, telegraph, 308, 468, 0.1f);
-    fossil(part, WICCON, wiccon, 96, 574, -0.05f);
+    // a layer runs from December at the top down to January: WICCON (October) above Hacker Hotel (February)
+    fossil(part, WICCON, wiccon, 308, 468, -0.05f);
+    fossil(part, TELEGRAPH, telegraph, 96, 574, 0.1f);
     fossil(part, MCH, mch, 304, 682, -0.03f);
     if (part == Y2022) {
         name("2022", 30, 646, 3, G_STONE), name("MCH2022", 24, 676, 2, G_BONE);

@@ -438,8 +438,10 @@ badge, Anesidora Mk1, was made by Anesidora Corporation, not by badge.team. Its 
 tablet, its wake-up (Pandora's urn) and "HH2023" in the ride's tunnel are gone; 2024
 now runs down to where 2022 starts (rows 408 to 630).
 
-**WICCON 2024** is in, in the 2024 layer, lower left of the Hacker Hotel 2024 telegraph, its
-name carved beside it. It is badge.team's (`badgeteam/WICCON2024-hardware`,
+**WICCON 2024** is in, in the 2024 layer, upper right, above the Hacker Hotel 2024 telegraph
+(lower left), its name carved below it: WICCON was in October, Hacker Hotel in February, and
+a layer runs from December at the top down to January (the human, 2026-12-22: "badges
+should be flopped", "Flip looks good"). It is badge.team's (`badgeteam/WICCON2024-hardware`,
 CERN-OHL-P-2.0; Wietse Boonstra, Renze Nicolai). Two boards: the badge is the cat's head
 (`nametag_sao_holder`, 150 x 137 mm, a white field for a name, seven SAO headers, two
 holes for the lanyard in the ears); the other is the "social battery" SAO (five touch
